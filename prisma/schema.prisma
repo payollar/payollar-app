@@ -1068,6 +1068,11 @@ model MediaInvoice {
   subtotal         Float?
   vat              Float?
   nhilGetfund      Float?
+  /// Payollar platform fee paid by the client on top of the agreed total.
+  platformFee      Float?
+  /// Paystack processing fee paid by the client on top of the agreed total.
+  processingFee    Float?
+  /// Total the client paid (agreed total + platformFee + processingFee).
   amount           Float
   status           MediaInvoiceStatus    @default(PAID)
   /// MEDIA_PLANNER_CART | RATE_CARD
@@ -1276,6 +1281,10 @@ model Event {
   imageUrl        String?
   /// Cash the organizer is trying to raise (GH₵). In-kind value is never added to this.
   fundingTarget   Float?
+  /// Audience segments the event is aimed at (see EVENT_AUDIENCES in lib/events.js).
+  targetAudience  String[]    @default([])
+  /// Free text for age range, interests, expected crowd size, etc.
+  audienceNote    String?     @db.Text
   status          EventStatus @default(PENDING_REVIEW)
   rejectionReason String?     @db.Text
   reviewedById    String?

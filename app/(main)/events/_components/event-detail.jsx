@@ -285,6 +285,20 @@ export function EventDetail({ event, viewer, basePath = "/events", embedded = fa
                 <h2 className="text-sm font-semibold text-slate-950">About this event</h2>
                 <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">{event.description}</p>
               </div>
+
+              {event.targetAudience?.length ? (
+                <div className="mt-6 border-t border-slate-100 pt-6">
+                  <h2 className="text-sm font-semibold text-slate-950">Who it&apos;s for</h2>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {event.targetAudience.map((segment) => (
+                      <span key={segment} className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                        {segment}
+                      </span>
+                    ))}
+                  </div>
+                  {event.audienceNote ? <p className="mt-3 text-sm leading-relaxed text-slate-600">{event.audienceNote}</p> : null}
+                </div>
+              ) : null}
             </div>
           </section>
 

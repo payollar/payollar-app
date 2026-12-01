@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { auth as betterAuth } from "@/lib/auth";
 import { db } from "@/lib/prisma";
 import { initializeTransaction } from "@/lib/paystack";
+import { buildMediaCheckoutFees } from "@/lib/media-fees";
 
 /**
  * Checkout for media planner cart items (TV/radio).
@@ -126,12 +127,18 @@ export async function POST(request) {
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.BETTER_AUTH_URL || "";
     const callbackUrl = `${baseUrl}/api/paystack/callback-media-booking`;
 
+    // Client pays the agreed total plus platform and processing fees.
+    const checkout = buildMediaCheckoutFees(totalAmount);
+
     // Paystack metadata values must be strings and stay reasonably small.
     const { authorizationUrl, reference } = await initializeTransaction({
-      amount: totalAmount,
+      amount: checkout.charge,
       email: paystackEmail,
       callbackUrl,
       metadata: {
+        agreedTotal: checkout.agreedTotal,
+        platformFee: checkout.platformFee,
+        processingFee: checkout.processingFee,
         clientId: client.id,
         clientName,
         clientEmail,
@@ -151,7 +158,8 @@ export async function POST(request) {
     return NextResponse.json({
       authorizationUrl,
       reference,
-      amount: totalAmount,
+      amount: checkout.charge,
+      fees: checkout,
     });
   } catch (error) {
     console.error("Paystack initialize media planner cart error:", error);

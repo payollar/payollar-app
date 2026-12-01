@@ -47,6 +47,10 @@ import {
   stashMediaPlannerCampaignSeed,
 } from "@/lib/media-planner-campaign-seed";
 import { formatCompactCount } from "@/lib/media-planner-pricing";
+import {
+  MEDIA_PLATFORM_FEE_RATE,
+  buildMediaCheckoutFees,
+} from "@/lib/media-fees";
 
 function money(value) {
   return `₵${Math.round(Number(value) || 0).toLocaleString("en-GH")}`;
@@ -165,8 +169,18 @@ export default function MediaPlannerCartPage() {
       (sum, item) => sum + (Number(item.nhilGetfund) || 0),
       0
     );
-    const total = selectedItems.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-    return { subtotal, vat, nhilGetfund, total, count: selectedItems.length };
+    const agreedTotal = selectedItems.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+    const fees = buildMediaCheckoutFees(agreedTotal);
+    return {
+      subtotal,
+      vat,
+      nhilGetfund,
+      agreedTotal,
+      platformFee: fees.platformFee,
+      processingFee: fees.processingFee,
+      total: fees.charge,
+      count: selectedItems.length,
+    };
   }, [selectedItems]);
 
   const allSelected = items.length > 0 && selectedIds.length === items.length;
@@ -706,6 +720,18 @@ export default function MediaPlannerCartPage() {
                     <dt>NHIL &amp; GETFund (5%)</dt>
                     <dd className="font-medium tabular-nums text-rose-500">
                       +{money(summary.nhilGetfund)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 text-slate-500">
+                    <dt>Platform fee ({Math.round(MEDIA_PLATFORM_FEE_RATE * 100)}%)</dt>
+                    <dd className="font-medium tabular-nums text-rose-500">
+                      +{money(summary.platformFee)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 text-slate-500">
+                    <dt>Payment processing fee</dt>
+                    <dd className="font-medium tabular-nums text-rose-500">
+                      +{money(summary.processingFee)}
                     </dd>
                   </div>
                 </dl>

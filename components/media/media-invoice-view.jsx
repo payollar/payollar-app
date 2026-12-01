@@ -250,6 +250,22 @@ export function MediaInvoiceView({
               {formatMediaInvoiceMoney(taxes.nhilGetfund, currency)}
             </span>
           </div>
+          {taxes.platformFee > 0 ? (
+            <div className="flex justify-between text-slate-600">
+              <span>Platform fee</span>
+              <span className="tabular-nums">
+                {formatMediaInvoiceMoney(taxes.platformFee, currency)}
+              </span>
+            </div>
+          ) : null}
+          {taxes.processingFee > 0 ? (
+            <div className="flex justify-between text-slate-600">
+              <span>Payment processing fee</span>
+              <span className="tabular-nums">
+                {formatMediaInvoiceMoney(taxes.processingFee, currency)}
+              </span>
+            </div>
+          ) : null}
           <div className="flex justify-between border-t border-slate-200 pt-2.5 text-base font-semibold text-slate-950">
             <span>Total paid</span>
             <span className="tabular-nums text-[#0055ff]">

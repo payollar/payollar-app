@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { BookOpen, Building2, Calculator, Clock, ShoppingCart, X, Eye, CreditCard, ShoppingBag, Trash2, ArrowLeft, MapPin, Radio, Filter, BadgeCheck, ArrowRight, Globe } from "lucide-react";
 import { getAdTypesForMediaType, getAdTypeById } from "@/lib/ad-types";
+import { buildMediaCheckoutFees } from "@/lib/media-fees";
 import {
   DAY_BAND_MON_FRI,
   DAY_BAND_SAT_SUN,
@@ -539,6 +540,11 @@ export function RateCardDisplay({
 
   // Period-calculated total: cost per spot × number of spots
   const periodTotal = useMemo(() => costPerSpot * numSpots, [costPerSpot, numSpots]);
+  // What the client pays: agreed total incl. taxes, plus platform and processing fees.
+  const periodCheckout = useMemo(
+    () => buildMediaCheckoutFees(periodTotal * (1 + VAT_RATE + NHIL_GETFUND_RATE)),
+    [periodTotal]
+  );
 
   // Legacy: simple sum (for backward compatibility when numSpots = 1)
   const calculateTotal = () => periodTotal;
@@ -1294,11 +1300,19 @@ export function RateCardDisplay({
                         <span className="text-muted-foreground">NHIL & GETFund (5%)</span>
                         <span>{money((periodTotal * NHIL_GETFUND_RATE))}</span>
                       </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground">Platform fee</span>
+                        <span>{money(periodCheckout.platformFee)}</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground">Payment processing fee</span>
+                        <span>{money(periodCheckout.processingFee)}</span>
+                      </div>
                     </div>
                     <div className="flex justify-between items-center text-lg font-bold mt-2 pt-2 border-t">
                       <span>Total</span>
                       <span className="text-2xl text-primary">
-                        {money((periodTotal * (1 + VAT_RATE + NHIL_GETFUND_RATE)))}
+                        {money(periodCheckout.charge)}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground mt-1">
@@ -1751,9 +1765,9 @@ export function RateCardDisplay({
                   <div className="text-sm">
                     <span className="text-slate-500">Estimate </span>
                     <span className="text-base font-semibold tabular-nums text-[#0055ff] sm:text-lg">
-                      {money((periodTotal * (1 + VAT_RATE + NHIL_GETFUND_RATE)))}
+                      {money(periodCheckout.charge)}
                     </span>
-                    <span className="ml-1 text-xs text-slate-400">incl. taxes</span>
+                    <span className="ml-1 text-xs text-slate-400">incl. taxes and fees</span>
                   </div>
                 )}
               </div>
@@ -1904,11 +1918,19 @@ export function RateCardDisplay({
                         <span className="text-muted-foreground">NHIL & GETFund (5%):</span>
                         <span>{money((periodTotal * NHIL_GETFUND_RATE))}</span>
                       </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground">Platform fee:</span>
+                        <span>{money(periodCheckout.platformFee)}</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground">Payment processing fee:</span>
+                        <span>{money(periodCheckout.processingFee)}</span>
+                      </div>
                     </div>
                     <div className="flex justify-between items-center text-lg pt-2 border-t mt-2">
                       <span className="font-bold">Total:</span>
                       <span className="text-2xl font-bold text-primary">
-                        {money((periodTotal * (1 + VAT_RATE + NHIL_GETFUND_RATE)))}
+                        {money(periodCheckout.charge)}
                       </span>
                     </div>
                   </div>

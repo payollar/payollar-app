@@ -199,7 +199,15 @@ export async function GET(request) {
       bookingType,
       selectedCells,
       cartItems: cartItemsRaw,
+      platformFee: platformFeeMeta,
+      processingFee: processingFeeMeta,
     } = result.metadata;
+
+    // Fees were added at checkout; metadata is written by our initialize routes only.
+    const fees = {
+      platformFee: Number(platformFeeMeta) || 0,
+      processingFee: Number(processingFeeMeta) || 0,
+    };
 
     if (!clientId) {
       return NextResponse.redirect(
@@ -254,7 +262,7 @@ export async function GET(request) {
         clientName: clientName || bookings[0]?.clientName || "",
         clientEmail: clientEmail || bookings[0]?.clientEmail || "",
         clientPhone: clientPhone || bookings[0]?.clientPhone || null,
-        amount: paidAmount ?? taxes.total,
+        amount: paidAmount ?? taxes.total + fees.platformFee + fees.processingFee,
         currency,
         source: "MEDIA_PLANNER_CART",
         title: `${campaignName} — media receipt`,
@@ -263,6 +271,7 @@ export async function GET(request) {
         subtotal: taxes.subtotal,
         vat: taxes.vat,
         nhilGetfund: taxes.nhilGetfund,
+        ...fees,
         paidAt,
       });
 
@@ -406,7 +415,7 @@ export async function GET(request) {
       clientName: clientName || "",
       clientEmail: clientEmail || "",
       clientPhone: clientPhone || null,
-      amount: paidAmount ?? computedTotal,
+      amount: paidAmount ?? computedTotal + fees.platformFee + fees.processingFee,
       currency,
       source: "RATE_CARD",
       title: `${mediaCampaignName || rateCard.title || "Rate card"} — media receipt`,
@@ -415,6 +424,7 @@ export async function GET(request) {
       subtotal: computedTotal,
       vat: 0,
       nhilGetfund: 0,
+      ...fees,
       notes: notes || null,
       paidAt,
     });

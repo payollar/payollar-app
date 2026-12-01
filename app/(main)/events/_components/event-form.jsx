@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { createEvent, updateEvent } from "@/actions/events";
-import { EVENT_CATEGORIES, MAX_PACKAGES, formatGhs, parseAmount } from "@/lib/events";
+import { EVENT_AUDIENCES, EVENT_CATEGORIES, MAX_AUDIENCES, MAX_PACKAGES, formatGhs, parseAmount } from "@/lib/events";
 import { cn } from "@/lib/utils";
 
 const inputClass =
@@ -170,7 +170,7 @@ function ChecklistItem({ done, children }) {
 
 function initialFormState(event) {
   if (!event) {
-    return { title: "", category: "", description: "", city: "", venue: "", startsAt: "", endsAt: "", fundingTarget: "", imageUrl: "" };
+    return { title: "", category: "", description: "", city: "", venue: "", startsAt: "", endsAt: "", fundingTarget: "", imageUrl: "", audienceNote: "" };
   }
   return {
     title: event.title,
@@ -182,6 +182,7 @@ function initialFormState(event) {
     endsAt: event.endsAt ? localInputValue(new Date(event.endsAt)) : "",
     fundingTarget: event.fundingTarget ? String(event.fundingTarget) : "",
     imageUrl: event.imageUrl || "",
+    audienceNote: event.audienceNote || "",
   };
 }
 
@@ -208,9 +209,20 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
   const [isPending, startTransition] = useTransition();
   const [packages, setPackages] = useState(() => initialPackagesState(initialEvent));
   const [form, setForm] = useState(() => initialFormState(initialEvent));
+  const [audience, setAudience] = useState(() => initialEvent?.targetAudience || []);
 
   const minStart = useMemo(() => localInputValue(new Date()), []);
   const setField = (field) => (event) => setForm((prev) => ({ ...prev, [field]: event.target.value }));
+
+  const toggleAudience = (segment) =>
+    setAudience((prev) => {
+      if (prev.includes(segment)) return prev.filter((item) => item !== segment);
+      if (prev.length >= MAX_AUDIENCES) {
+        toast.error(`Pick up to ${MAX_AUDIENCES} audiences`);
+        return prev;
+      }
+      return [...prev, segment];
+    });
 
   const updatePackage = (id, next) => setPackages((prev) => prev.map((pkg) => (pkg.id === id ? next : pkg)));
   const removePackage = (id) => setPackages((prev) => prev.filter((pkg) => pkg.id !== id));
@@ -227,6 +239,8 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
   const checks = {
     title: form.title.trim().length >= 5,
     details: Boolean(form.category) && form.city.trim().length > 0,
+    // Required for new events; older events can be edited without it.
+    audience: isEdit || audience.length > 0,
     date:
       Boolean(startsAtDate) &&
       !Number.isNaN(startsAtDate.getTime()) &&
@@ -235,6 +249,7 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
     packages: packages.length > 0 && packages.every(packageIsValid),
   };
   const ready = Object.values(checks).every(Boolean);
+  const totalChecks = Object.keys(checks).length;
   const doneCount = Object.values(checks).filter(Boolean).length;
 
   const onSubmit = (event) => {
@@ -246,6 +261,7 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
 
     const data = new FormData();
     Object.entries(form).forEach(([key, value]) => data.append(key, value));
+    data.append("targetAudience", JSON.stringify(audience));
     data.append(
       "packages",
       JSON.stringify(
@@ -345,6 +361,44 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
                     </button>
                   ))}
                 </div>
+              </div>
+              <div className="md:col-span-2">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">Target audience</label>
+                  <span className="text-[11px] tabular-nums text-slate-400">
+                    {audience.length} / {MAX_AUDIENCES}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {EVENT_AUDIENCES.map((segment) => {
+                    const selected = audience.includes(segment);
+                    return (
+                      <button
+                        key={segment}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => toggleAudience(segment)}
+                        className={cn(
+                          "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition",
+                          selected
+                            ? "border-slate-950 bg-slate-950 text-white"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        )}
+                      >
+                        {selected ? <Check className="h-3 w-3" strokeWidth={3} /> : null}
+                        {segment}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  className={cn(inputClass, "mt-3")}
+                  value={form.audienceNote}
+                  onChange={setField("audienceNote")}
+                  maxLength={300}
+                  placeholder="Optional details, e.g. ages 18–30, mostly Accra, about 2,000 attendees"
+                />
+                <p className={hintClass}>Sponsors use this to judge whether your crowd matches their customers.</p>
               </div>
               <div className="md:col-span-2">
                 <div className="mb-1.5 flex items-center justify-between">
@@ -523,20 +577,30 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
               <p className="mt-2 text-[11px] text-slate-400">
                 {packages.length} {packages.length === 1 ? "package" : "packages"}, one of each
               </p>
+              {audience.length > 0 ? (
+                <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
+                  {audience.map((segment) => (
+                    <span key={segment} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                      {segment}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </section>
 
           <section className={cardClass}>
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-950">Ready to submit?</h2>
-              <span className="text-xs tabular-nums text-slate-400">{doneCount} of 5</span>
+              <span className="text-xs tabular-nums text-slate-400">{doneCount} of {totalChecks}</span>
             </div>
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
-              <div className="h-full rounded-full bg-slate-950 transition-all" style={{ width: `${(doneCount / 5) * 100}%` }} />
+              <div className="h-full rounded-full bg-slate-950 transition-all" style={{ width: `${(doneCount / totalChecks) * 100}%` }} />
             </div>
             <ul className="mt-4 space-y-2.5">
               <ChecklistItem done={checks.title}>Event title</ChecklistItem>
               <ChecklistItem done={checks.details}>Category and city</ChecklistItem>
+              <ChecklistItem done={checks.audience}>Target audience</ChecklistItem>
               <ChecklistItem done={checks.date}>A future start date</ChecklistItem>
               <ChecklistItem done={checks.description}>Description (20+ characters)</ChecklistItem>
               <ChecklistItem done={checks.packages}>Every package has a name and an offer</ChecklistItem>

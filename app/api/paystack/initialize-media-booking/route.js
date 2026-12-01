@@ -3,6 +3,7 @@ import { auth as betterAuth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/lib/prisma";
 import { initializeTransaction } from "@/lib/paystack";
+import { buildMediaCheckoutFees } from "@/lib/media-fees";
 
 export async function POST(request) {
   try {
@@ -124,11 +125,17 @@ export async function POST(request) {
       process.env.NEXT_PUBLIC_APP_URL || process.env.BETTER_AUTH_URL || "";
     const callbackUrl = `${baseUrl}/api/paystack/callback-media-booking`;
 
+    // Client pays the agreed total plus platform and processing fees.
+    const checkout = buildMediaCheckoutFees(finalAmount);
+
     const { authorizationUrl, reference } = await initializeTransaction({
-      amount: finalAmount,
+      amount: checkout.charge,
       email: clientEmail,
       callbackUrl,
       metadata: {
+        agreedTotal: checkout.agreedTotal,
+        platformFee: checkout.platformFee,
+        processingFee: checkout.processingFee,
         rateCardId,
         clientId: client.id,
         mediaCampaignName: mediaCampaignName || "",
@@ -142,10 +149,11 @@ export async function POST(request) {
       currency: "GHS",
     });
 
-    return NextResponse.json({ 
-      authorizationUrl, 
+    return NextResponse.json({
+      authorizationUrl,
       reference,
-      amount: finalAmount 
+      amount: checkout.charge,
+      fees: checkout,
     });
   } catch (error) {
     console.error("Paystack initialize media booking error:", error);

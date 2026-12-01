@@ -147,6 +147,8 @@ export async function getPublishedEventBySlug(slug) {
     select: {
       ...eventCardSelect,
       description: true,
+      targetAudience: true,
+      audienceNote: true,
       status: true,
       publishedAt: true,
       packages: {
@@ -212,6 +214,8 @@ export async function getPublishedEventBySlug(slug) {
     event: {
       ...toEventCard(event),
       description: event.description,
+      targetAudience: event.targetAudience || [],
+      audienceNote: event.audienceNote || "",
       status: event.status,
       publishedAt: event.publishedAt,
       organizer: event.organizer ? { ...event.organizer, displayName: displayName(event.organizer) } : null,
@@ -248,7 +252,9 @@ export async function createEvent(formData) {
     endsAt: formData.get("endsAt"),
     imageUrl: formData.get("imageUrl"),
     fundingTarget: formData.get("fundingTarget"),
-  });
+    targetAudience: formData.get("targetAudience"),
+    audienceNote: formData.get("audienceNote"),
+  }, { requireAudience: true });
   if (fieldResult.error) throw new Error(fieldResult.error);
 
   const data = fieldResult.data;
@@ -1097,6 +1103,8 @@ export async function getEventForEdit(slug) {
     endsAt: event.endsAt,
     imageUrl: event.imageUrl || "",
     fundingTarget: event.fundingTarget,
+    targetAudience: event.targetAudience || [],
+    audienceNote: event.audienceNote || "",
     hasPartners: event.partnerships.length > 0,
     packages: event.packages.map((pkg) => ({
       id: pkg.id,
@@ -1142,6 +1150,8 @@ export async function updateEvent(eventId, formData) {
       endsAt: formData.get("endsAt"),
       imageUrl: formData.get("imageUrl"),
       fundingTarget: formData.get("fundingTarget"),
+      targetAudience: formData.get("targetAudience"),
+      audienceNote: formData.get("audienceNote"),
     },
     { allowPastStart: true }
   );
