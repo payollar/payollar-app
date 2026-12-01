@@ -454,7 +454,7 @@ export function EventDetail({ event, viewer, basePath = "/events", embedded = fa
                       Cash {formatGhs(proposal.cashAmount)} · In-kind (est.) {formatGhs(proposal.inKindValue)}
                     </p>
                     {basePath !== "/events" ? (
-                      <Link href={`${basePath}/proposals/${proposal.id}`} className="mt-2 inline-flex text-xs font-semibold text-slate-800 underline underline-offset-4">
+                      <Link href={`/messages/event/${proposal.id}`} className="mt-2 inline-flex text-xs font-semibold text-slate-800 underline underline-offset-4">
                         Open negotiation
                       </Link>
                     ) : null}

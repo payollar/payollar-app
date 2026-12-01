@@ -455,7 +455,7 @@ export function EventsManage({ workspace, viewer, basePath = "/client/events" })
                   <ProposalCard
                     key={proposal.id}
                     proposal={proposal}
-                    href={`${basePath}/proposals/${proposal.id}`}
+                    href={`/messages/event/${proposal.id}`}
                     title={proposal.proposer.mediaAgency?.agencyName || proposal.proposer.name || "Payollar member"}
                     subtitle={`${ROLE_LABELS[proposal.proposer.role] || "Partner"} · ${proposal.event.title} · ${proposal.package?.name ? proposal.package.name : "Custom proposal"}`}
                     isMyTurn={isMyTurn}
@@ -482,7 +482,7 @@ export function EventsManage({ workspace, viewer, basePath = "/client/events" })
                   <ProposalCard
                     key={proposal.id}
                     proposal={proposal}
-                    href={`${basePath}/proposals/${proposal.id}`}
+                    href={`/messages/event/${proposal.id}`}
                     title={proposal.event.title}
                     subtitle={`${proposal.package?.name ? `Package: ${proposal.package.name}` : "Custom proposal"} · sent ${format(new Date(proposal.createdAt), "MMM d")}`}
                     isMyTurn={isMyTurn}

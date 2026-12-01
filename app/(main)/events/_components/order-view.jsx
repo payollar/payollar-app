@@ -127,7 +127,7 @@ export function EventOrderView({ order, basePath }) {
         </div>
         <div className="flex items-center gap-2">
           <Pill meta={PARTNERSHIP_STATUS_META[order.status]} />
-          <Link href={`${basePath}/proposals/${order.proposalId}`} className={secondaryButton}>
+          <Link href={`/messages/event/${order.proposalId}`} className={secondaryButton}>
             Negotiation
           </Link>
         </div>
@@ -323,7 +323,7 @@ export function EventOrderView({ order, basePath }) {
           <section className={cardClass}>
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Links</p>
             <div className="mt-3 space-y-2">
-              <Link href={`${basePath}/proposals/${order.proposalId}`} className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">
+              <Link href={`/messages/event/${order.proposalId}`} className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">
                 Negotiation thread
                 <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
               </Link>

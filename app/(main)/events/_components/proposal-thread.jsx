@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Check, Loader2, Send, X } from "lucide-react";
-import { respondToEventProposal } from "@/actions/events";
+import { getEventProposalThread, respondToEventProposal } from "@/actions/events";
 import { PROPOSAL_STATUS_META, formatGhs } from "@/lib/events";
 import { cn } from "@/lib/utils";
 
@@ -52,9 +52,32 @@ const TYPE_LABEL = {
   DECLINE: "Closed",
 };
 
-export function EventProposalThread({ data, basePath }) {
+export function EventProposalThread({ data: initialData, basePath, embedded = false, backHref, backLabel }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [liveData, setLiveData] = useState(initialData);
+
+  // Keep the thread current: pick up the server copy after an action, and poll for new messages while open.
+  useEffect(() => setLiveData(initialData), [initialData]);
+  const data = liveData;
+  const openNow = Boolean(data.open);
+  const proposalId = data.proposal.id;
+  useEffect(() => {
+    if (!openNow) return undefined;
+    let active = true;
+    const timer = setInterval(async () => {
+      try {
+        const next = await getEventProposalThread(proposalId);
+        if (active && next) setLiveData(next);
+      } catch {
+        // Keep what is on screen.
+      }
+    }, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [openNow, proposalId]);
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState("");
   const [showOffer, setShowOffer] = useState(false);
@@ -115,10 +138,10 @@ export function EventProposalThread({ data, basePath }) {
   const pending = isPending;
 
   return (
-    <div className="mx-auto max-w-6xl pb-16">
-      <Link href={`${basePath}/manage`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900">
+    <div className={embedded ? "min-h-0 flex-1 overflow-y-auto rounded-[1.6rem] bg-white p-5 md:p-6" : "mx-auto max-w-6xl pb-16"}>
+      <Link href={backHref || `${basePath}/manage`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900">
         <ArrowLeft className="h-3.5 w-3.5" />
-        Back to events
+        {backLabel || "Back to events"}
       </Link>
 
       <div className="mt-4 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -165,7 +188,7 @@ export function EventProposalThread({ data, basePath }) {
         </div>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className={cn("mt-6 grid gap-6 lg:items-start", embedded ? "xl:grid-cols-[minmax(0,1fr)_300px]" : "lg:grid-cols-[minmax(0,1fr)_340px]")}>
         {/* Thread */}
         <section className={cn(cardClass, "flex flex-col")}>
           <h2 className="text-sm font-semibold text-slate-950">Conversation</h2>

@@ -11,6 +11,7 @@ import {
   EVENT_ORGANIZER_ROLES,
   EVENT_PARTNER_ROLES,
   OPEN_PROPOSAL_STATUSES,
+  PROPOSAL_STATUS_META,
   canSubmitEventReport,
   eventPath,
   eventSlugFromTitle,
@@ -453,7 +454,7 @@ export async function createEventProposal(formData) {
     type: NOTIFICATION_TYPES.EVENT_PROPOSAL,
     title: "New sponsorship proposal",
     body: `${displayName(actor)} sent a proposal for ${event.title}.`,
-    href: `${eventsBasePath(event.organizer?.role) || "/events"}/proposals/${proposal.id}`,
+    href: `/messages/event/${proposal.id}`,
     actorId: actor.id,
   });
 
@@ -594,13 +595,15 @@ export async function respondToEventProposal(proposalId, action, formData = null
 
   const other = proposalCounterpart(proposal, side);
   const get = (key) => formData?.get(key) ?? null;
-  const notifyOther = (type, title, body, path = `/proposals/${proposal.id}`) =>
+  // Negotiations live in Messages, so every proposal notification links there.
+  const threadHref = `/messages/event/${proposal.id}`;
+  const notifyOther = (type, title, body, href = threadHref) =>
     notifyUser({
       userId: other.userId,
       type,
       title,
       body,
-      href: roleHref(other.role, path),
+      href,
       actorId: actor.id,
     });
 
@@ -683,7 +686,7 @@ export async function respondToEventProposal(proposalId, action, formData = null
       NOTIFICATION_TYPES.EVENT_PARTNERSHIP,
       "Partnership agreed",
       `${proposal.event.title} is confirmed. Open the order to track payment and delivery.`,
-      `/orders/${partnership.id}`
+      roleHref(other.role, `/orders/${partnership.id}`)
     );
   }
 
@@ -1341,4 +1344,79 @@ export async function getEventViewer() {
     canPropose: EVENT_PARTNER_ROLES.includes(actor.role),
     isAdmin: actor.role === "ADMIN",
   };
+}
+
+/**
+ * Event negotiations for the Messages inbox, one chat per proposal the signed-in user is part of.
+ * Shaped like booking and media chats so the inbox can list them together.
+ */
+export async function listEventInboxChats() {
+  const actor = await getEventActor();
+  if (!actor || !EVENT_PARTNER_ROLES.includes(actor.role)) return [];
+
+  const proposals = await db.eventProposal.findMany({
+    where: { OR: [{ proposerId: actor.id }, { event: { organizerId: actor.id } }] },
+    orderBy: { updatedAt: "desc" },
+    take: 50,
+    select: {
+      id: true,
+      status: true,
+      lastOfferBy: true,
+      updatedAt: true,
+      proposerId: true,
+      proposer: { select: partnerSelect },
+      event: {
+        select: {
+          title: true,
+          slug: true,
+          organizerId: true,
+          organizer: { select: organizerSelect },
+        },
+      },
+      messages: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { senderSide: true, type: true, body: true, createdAt: true },
+      },
+    },
+  });
+
+  return proposals.map((proposal) => {
+    const isOrganizer = proposal.event.organizerId === actor.id;
+    const mySide = isOrganizer ? "ORGANIZER" : "PARTNER";
+    const other = isOrganizer ? proposal.proposer : proposal.event.organizer;
+    const open = OPEN_PROPOSAL_STATUSES.includes(proposal.status);
+    const myTurn = open && proposal.lastOfferBy !== mySide;
+    const last = proposal.messages[0];
+
+    const lastBody =
+      last?.body ||
+      (last?.type === "ACCEPT" ? "Accepted the terms" : last?.type === "COUNTER" || last?.type === "OFFER" ? "Sent new terms" : "Updated the proposal");
+
+    return {
+      threadType: "EVENT",
+      proposalId: proposal.id,
+      href: `/messages/event/${proposal.id}`,
+      eventTitle: proposal.event.title,
+      statusLabel: !open ? PROPOSAL_STATUS_META[proposal.status]?.label || "Closed" : myTurn ? "Your turn" : "Waiting",
+      statusTone: myTurn ? "action" : open ? "waiting" : "closed",
+      other: {
+        id: other?.id,
+        name: displayName(other),
+        username: other?.username || null,
+        imageUrl: other?.imageUrl || null,
+        specialty: "Sponsorship",
+      },
+      lastMessage: last
+        ? {
+            body: lastBody,
+            createdAt: last.createdAt.toISOString(),
+            mine: last.senderSide === mySide,
+            kind: "TEXT",
+          }
+        : null,
+      unread: 0,
+      updatedAt: proposal.updatedAt.toISOString(),
+    };
+  });
 }

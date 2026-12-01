@@ -33,6 +33,7 @@ import { startLogisticsFromAppointment } from "@/actions/logistics";
 import { parseBriefFields } from "@/lib/booking-brief";
 import { formatBookingOrderNumber } from "@/lib/media-invoice-format";
 import { MediaNegotiateWorkspace } from "@/app/(main)/client/_components/media-negotiate";
+import { EventProposalThread } from "@/app/(main)/events/_components/proposal-thread";
 
 function moneyGhs(value) {
   const amount = Number(value);
@@ -171,8 +172,16 @@ function mediaStatusClass(status, active) {
   return "bg-white/10 text-white/70";
 }
 
+function eventStatusClass(tone, active) {
+  if (active) return "bg-white/20 text-white";
+  if (tone === "action") return "bg-emerald-400/15 text-emerald-200";
+  if (tone === "closed") return "bg-white/5 text-white/50";
+  return "bg-white/10 text-white/70";
+}
+
 function chatHref(chat) {
   if (chat?.href) return chat.href;
+  if (chat?.threadType === "EVENT" && chat?.proposalId) return `/messages/event/${chat.proposalId}`;
   if (chat?.threadType === "MEDIA" && chat?.negotiationId) {
     return `/messages/media/${chat.negotiationId}`;
   }
@@ -180,6 +189,7 @@ function chatHref(chat) {
 }
 
 function chatKey(chat) {
+  if (chat?.threadType === "EVENT") return `event:${chat.proposalId}`;
   if (chat?.threadType === "MEDIA") return `media:${chat.negotiationId}`;
   return `booking:${chat.appointmentId}`;
 }
@@ -215,6 +225,9 @@ export function MessagesWorkspace({
   negotiationId = null,
   initialThread = null,
   initialNegotiation = null,
+  eventProposalId = null,
+  initialEventThread = null,
+  eventBasePath = "/events",
   negotiationPerspective = "CLIENT",
   fromCart = false,
   cartItemId = "",
@@ -235,6 +248,7 @@ export function MessagesWorkspace({
   const [query, setQuery] = useState("");
   const endRef = useRef(null);
   const isMediaThread = Boolean(negotiationId && initialNegotiation);
+  const isEventThread = Boolean(eventProposalId && initialEventThread);
 
   useEffect(() => {
     setThread(initialThread);
@@ -256,7 +270,7 @@ export function MessagesWorkspace({
   }, [thread?.messages?.length, appointmentId]);
 
   useEffect(() => {
-    if (!appointmentId || isMediaThread) return undefined;
+    if (!appointmentId || isMediaThread || isEventThread) return undefined;
     let active = true;
     const refresh = async () => {
       try {
@@ -271,7 +285,7 @@ export function MessagesWorkspace({
       active = false;
       clearInterval(timer);
     };
-  }, [appointmentId, isMediaThread]);
+  }, [appointmentId, isMediaThread, isEventThread]);
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -280,7 +294,7 @@ export function MessagesWorkspace({
       const hay = [
         chat.other?.name,
         chat.other?.specialty,
-        chat.threadType === "MEDIA" ? "media deal" : "booking",
+        chat.threadType === "EVENT" ? "sponsorship event" : chat.threadType === "MEDIA" ? "media deal" : "booking",
       ]
         .filter(Boolean)
         .join(" ")
@@ -434,7 +448,7 @@ export function MessagesWorkspace({
     }
   };
 
-  const hasActiveThread = Boolean(appointmentId || negotiationId);
+  const hasActiveThread = Boolean(appointmentId || negotiationId || eventProposalId);
 
   return (
     <div className="-m-4 flex min-h-0 flex-1 gap-3 bg-[#f4f6fb] p-3 md:-m-6 md:p-4">
@@ -464,10 +478,13 @@ export function MessagesWorkspace({
             </p>
           ) : (
             shown.map((chat) => {
+              const isEvent = chat.threadType === "EVENT";
               const isMedia = chat.threadType === "MEDIA";
-              const active = isMedia
-                ? chat.negotiationId === negotiationId
-                : chat.appointmentId === appointmentId;
+              const active = isEvent
+                ? chat.proposalId === eventProposalId
+                : isMedia
+                  ? chat.negotiationId === negotiationId
+                  : chat.appointmentId === appointmentId;
               return (
                 <Link
                   key={chatKey(chat)}
@@ -478,16 +495,18 @@ export function MessagesWorkspace({
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2">
                       <span className="truncate text-sm font-semibold">
-                        {chat.other?.name || (isMedia ? "Media deal" : "Booking")}
+                        {chat.other?.name || (isEvent ? "Sponsorship" : isMedia ? "Media deal" : "Booking")}
                       </span>
                       <span className={`shrink-0 text-[10px] ${active ? "text-white/70" : "text-white/40"}`}>
                         {chat.lastMessage ? whenLabel(chat.lastMessage.createdAt) : ""}
                       </span>
                     </span>
                     <span className={`mt-0.5 block truncate text-xs ${active ? "text-white/80" : "text-white/50"}`}>
-                      {isMedia
-                        ? chat.other?.specialty || "Media deal"
-                        : chat.other?.specialty || "Session"}
+                      {isEvent
+                        ? chat.eventTitle
+                        : isMedia
+                          ? chat.other?.specialty || "Media deal"
+                          : chat.other?.specialty || "Session"}
                     </span>
                     <span className="mt-1 flex items-center justify-between gap-2">
                       <span className={`truncate text-xs ${active ? "text-white/75" : "text-white/45"}`}>
@@ -508,14 +527,18 @@ export function MessagesWorkspace({
                       ) : (
                         <span
                           className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
-                            isMedia
-                              ? mediaStatusClass(chat.mediaStatus, active)
-                              : statusClass(chat.appointmentStatus, active)
+                            isEvent
+                              ? eventStatusClass(chat.statusTone, active)
+                              : isMedia
+                                ? mediaStatusClass(chat.mediaStatus, active)
+                                : statusClass(chat.appointmentStatus, active)
                           }`}
                         >
-                          {isMedia
-                            ? mediaStatusLabel(chat.mediaStatus)
-                            : statusLabel(chat.appointmentStatus)}
+                          {isEvent
+                            ? chat.statusLabel
+                            : isMedia
+                              ? mediaStatusLabel(chat.mediaStatus)
+                              : statusLabel(chat.appointmentStatus)}
                         </span>
                       )}
                     </span>
@@ -527,7 +550,17 @@ export function MessagesWorkspace({
         </div>
       </aside>
 
-      {isMediaThread ? (
+      {isEventThread ? (
+        <section className={`${hasActiveThread ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col overflow-hidden`}>
+          <EventProposalThread
+            data={initialEventThread}
+            basePath={eventBasePath}
+            embedded
+            backHref="/messages"
+            backLabel="Messages"
+          />
+        </section>
+      ) : isMediaThread ? (
         <section className={`${hasActiveThread ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col overflow-hidden`}>
           <MediaNegotiateWorkspace
             negotiation={initialNegotiation}

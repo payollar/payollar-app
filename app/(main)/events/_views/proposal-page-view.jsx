@@ -1,14 +1,6 @@
-import { notFound, redirect } from "next/navigation";
-import { getEventProposalThread, getEventViewer } from "@/actions/events";
-import { EventProposalThread } from "../_components/proposal-thread";
+import { redirect } from "next/navigation";
 
-/** Negotiation thread for one proposal. Only the organizer and the sponsor can open it. */
-export async function EventProposalPageView({ basePath, id }) {
-  const viewer = await getEventViewer().catch(() => ({ signedIn: false }));
-  if (!viewer.signedIn) redirect(`/sign-in?redirect_url=${basePath}/proposals/${id}`);
-
-  const data = await getEventProposalThread(id).catch(() => null);
-  if (!data) notFound();
-
-  return <EventProposalThread data={data} basePath={basePath} />;
+/** Negotiations now open inside Messages. Old dashboard links land there. */
+export async function EventProposalPageView({ id }) {
+  redirect(`/messages/event/${id}`);
 }
