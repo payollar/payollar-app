@@ -4,7 +4,7 @@ import { db } from "@/lib/prisma";
 import { getAuthUserId } from "@/lib/getAuthUserId";
 import { groupRateCardRequests } from "@/lib/media-booking-groups";
 
-const person = { id: true, name: true, imageUrl: true, specialty: true };
+const person = { id: true, name: true, imageUrl: true, specialty: true, username: true };
 
 function mapInvoice(invoice) {
   if (!invoice) return null;

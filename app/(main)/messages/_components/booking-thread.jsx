@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, useEffect, useMemo, useRef, useState } from "react";
+import { creatorProfilePath } from "@/lib/creator-profile-url";
 import Link from "next/link";
 import { format, isToday } from "date-fns";
 import { useRouter } from "next/navigation";
@@ -184,6 +185,7 @@ function chatKey(chat) {
 }
 
 function profileHref(person) {
+  if (person?.username) return creatorProfilePath(person);
   const specialty = person?.specialty?.trim();
   if (!person?.id || !specialty) return null;
   return `/talents/${encodeURIComponent(specialty)}/${person.id}`;

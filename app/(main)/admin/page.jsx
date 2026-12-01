@@ -20,6 +20,8 @@ import { BookingPayments } from "./components/booking-payments";
 import { PendingMediaAgencies } from "./components/pending-media-agencies";
 import { VerifiedMediaAgencies } from "./components/verified-media-agencies";
 import { DisputesDashboard } from "./components/disputes-dashboard";
+import { CampaignsMonitor } from "./components/campaigns-monitor";
+import { EventsReview } from "./components/events-review";
 import {
   AdminFeaturePanel,
   AnalyticsDashboard,
@@ -136,6 +138,8 @@ function AdminPageContent() {
           verifiedAgenciesRes,
           analyticsRes,
           disputesRes,
+          campaignsRes,
+          eventsRes,
         ] = await Promise.all([
           fetch("/api/admin/users?page=1&limit=50").then((r) => r.json()),
           fetch("/api/admin/stats").then((r) => r.json()),
@@ -146,6 +150,8 @@ function AdminPageContent() {
           fetch("/api/admin/verified-agencies").then((r) => r.json()),
           fetch("/api/admin/analytics").then((r) => r.json()),
           fetch("/api/admin/disputes").then((r) => r.json()),
+          fetch("/api/admin/campaigns").then((r) => r.json()),
+          fetch("/api/admin/events").then((r) => r.json()),
         ]);
 
         setData({
@@ -158,6 +164,8 @@ function AdminPageContent() {
           verifiedAgencies: verifiedAgenciesRes.success ? verifiedAgenciesRes : null,
           analytics: analyticsRes.success ? analyticsRes.analytics : null,
           disputes: disputesRes.success ? disputesRes : null,
+          campaigns: campaignsRes.success ? campaignsRes.campaigns : null,
+          events: eventsRes.success ? eventsRes.events : null,
         });
       } catch (error) {
         console.error("Failed to fetch admin data:", error);
@@ -254,6 +262,49 @@ function AdminPageContent() {
     );
   }
 
+  if (tab === "events") {
+    const events = data?.events || [];
+    const countBy = (status) => events.filter((event) => event.status === status).length;
+    return (
+      <AdminFeaturePanel
+        title="Events & sponsorship"
+        description="Review new events before they go live, then track cash and in-kind value separately."
+        metrics={[
+          {
+            icon: FileText,
+            label: "Waiting for review",
+            value: countBy("PENDING_REVIEW"),
+            hint: "Approve or reject below",
+          },
+          {
+            icon: Megaphone,
+            label: "Live events",
+            value: countBy("PUBLISHED"),
+            hint: `${events.length} submitted in total`,
+          },
+          {
+            icon: FileText,
+            label: "Cash raised",
+            value: money(events.reduce((sum, event) => sum + (event.cashRaised || 0), 0)),
+            hint: "Agreed cash partnerships only",
+          },
+          {
+            icon: FileText,
+            label: "In-kind committed (est.)",
+            value: money(events.reduce((sum, event) => sum + (event.inKindCommitted || 0), 0)),
+            hint: "Estimated value, not cash",
+          },
+        ]}
+        links={[
+          { href: "/events", label: "View marketplace" },
+          { href: "/admin?tab=campaigns", label: "View campaigns" },
+        ]}
+      >
+        <EventsReview events={events} />
+      </AdminFeaturePanel>
+    );
+  }
+
   if (tab === "campaigns") {
     return (
       <AdminFeaturePanel
@@ -289,7 +340,9 @@ function AdminPageContent() {
           { href: "/admin?tab=logistics", label: "View logistics" },
           { href: "/admin?tab=talents", label: "View talents" },
         ]}
-      />
+      >
+        <CampaignsMonitor campaigns={data?.campaigns || []} />
+      </AdminFeaturePanel>
     );
   }
 

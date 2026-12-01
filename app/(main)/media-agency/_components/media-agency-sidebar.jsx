@@ -18,6 +18,7 @@ import {
   Megaphone,
   MessageCircle,
   Percent,
+  CalendarDays,
 } from "lucide-react";
 import {
   Sidebar,
@@ -57,6 +58,7 @@ const menuItems = [
   { title: "Requests", icon: Inbox, href: "/media-agency/requests" },
   { title: "Negotiations", icon: Percent, href: "/media-agency/negotiations" },
   { title: "Campaigns", icon: Megaphone, href: "/media-agency/campaigns" },
+  { title: "Events", icon: CalendarDays, href: "/media-agency/events" },
   { title: "Messages", icon: MessageCircle, href: "/messages" },
   { title: "Terms & conditions", icon: ScrollText, href: "/media-agency/terms" },
   {

@@ -1021,7 +1021,7 @@ export function AnalyticsDashboard({ analytics, focus = "overview" }) {
   );
 }
 
-export function AdminFeaturePanel({ title, description, metrics = [], links = [] }) {
+export function AdminFeaturePanel({ title, description, metrics = [], links = [], children }) {
   return (
     <div className="-m-3 min-h-full min-w-0 bg-[#f4f6fb] p-3 text-slate-900 md:-m-6 md:p-5">
       <div className="mb-5">
@@ -1064,6 +1064,7 @@ export function AdminFeaturePanel({ title, description, metrics = [], links = []
           ))}
         </div>
       ) : null}
+      {children}
     </div>
   );
 }

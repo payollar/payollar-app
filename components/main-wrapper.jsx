@@ -20,6 +20,7 @@ export function MainWrapper({ children }) {
   const isLightMarketing =
     pathname?.startsWith("/talents") ||
     pathname?.startsWith("/campaigns") ||
+    pathname?.startsWith("/events") ||
     pathname?.startsWith("/products") ||
     pathname?.startsWith("/rate-cards") ||
     pathname?.startsWith("/help") ||

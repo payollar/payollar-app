@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { creatorProfilePath } from "@/lib/creator-profile-url";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -86,7 +87,7 @@ function budgetLabel(campaign) {
 
 function talentProfileHref(talent, { book = false, campaignTitle } = {}) {
   if (!talent?.id) return null;
-  const base = `/talents/${encodeURIComponent(talent.specialty || "all")}/${talent.id}`;
+  const base = creatorProfilePath(talent);
   if (!book) return base;
   const params = new URLSearchParams();
   if (campaignTitle) params.set("campaign", campaignTitle);

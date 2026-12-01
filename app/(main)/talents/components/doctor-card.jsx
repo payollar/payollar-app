@@ -2,6 +2,7 @@ import { BadgeCheck, Clock, User } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { getDisplaySkillLabels } from "@/lib/skill-labels";
+import { creatorProfilePath } from "@/lib/creator-profile-url";
 
 function shortRate(service) {
   const number = Number(service?.rate);
@@ -13,7 +14,7 @@ function shortRate(service) {
 }
 
 export function DoctorCard({ doctor }) {
-  const profileBase = `/talents/${encodeURIComponent(String(doctor.specialty ?? "").trim())}/${doctor.id}`;
+  const profileBase = creatorProfilePath(doctor);
   const skills = getDisplaySkillLabels(doctor.skills);
   const tags = (skills.length ? skills : doctor.specialty ? [doctor.specialty] : []).slice(
     0,

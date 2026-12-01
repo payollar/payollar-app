@@ -229,8 +229,8 @@ export function PrivacyPolicyBody({ compact = false }) {
             </span>,
             <span key="p">
               Phone:{" "}
-              <a href="tel:+233558207902" className={linkClass}>
-                +233 (55) 820-7902
+              <a href="tel:+233243442223" className={linkClass}>
+                0243442223
               </a>
             </span>,
             "Address: Osabu link, Accra Ghana, Adenta",

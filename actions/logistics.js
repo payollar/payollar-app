@@ -7,7 +7,7 @@ import { getAuthUserId } from "@/lib/getAuthUserId";
 import { parseLogisticsEvents } from "@/lib/logistics-ui";
 import { NOTIFICATION_TYPES, notifyUser } from "@/lib/notifications";
 
-const person = { id: true, name: true, imageUrl: true, specialty: true };
+const person = { id: true, name: true, imageUrl: true, specialty: true, username: true };
 
 function revalidateLogistics(id) {
   revalidatePath("/client/logistics");
@@ -121,7 +121,7 @@ const includeShape = {
       status: true,
       source: true,
       startTime: true,
-      creator: { select: { id: true, name: true, specialty: true } },
+      creator: { select: { id: true, name: true, specialty: true, username: true } },
     },
   },
 };
@@ -194,7 +194,7 @@ export async function getBookingsForLogistics() {
       logisticsShipment: null,
     },
     include: {
-      creator: { select: { id: true, name: true, specialty: true } },
+      creator: { select: { id: true, name: true, specialty: true, username: true } },
       logisticsShipment: { select: { id: true } },
     },
     orderBy: { updatedAt: "desc" },
@@ -374,7 +374,7 @@ export async function startLogisticsFromAppointment(appointmentId) {
       status: { in: ["REQUESTED", "SCHEDULED", "COMPLETED"] },
     },
     include: {
-      creator: { select: { id: true, name: true, specialty: true } },
+      creator: { select: { id: true, name: true, specialty: true, username: true } },
     },
   });
 

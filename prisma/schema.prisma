@@ -11,18 +11,19 @@ datasource db {
 }
 
 model User {
-  id          String   @id @default(uuid())
-  clerkUserId String?  @unique // Clerk's user ID (optional during migration)
-  betterAuthId String? @unique // Better Auth user ID
-  email       String   @unique
-  name        String?
-  imageUrl    String?
-  password    String?  // Hashed password for Better Auth
-  emailVerified Boolean @default(false)
+  id              String    @id @default(uuid())
+  clerkUserId     String?   @unique // Clerk's user ID (optional during migration)
+  betterAuthId    String?   @unique // Better Auth user ID
+  email           String    @unique
+  name            String?
+  username        String?   @unique // Public profile handle: payollar.com/{username}
+  imageUrl        String?
+  password        String? // Hashed password for Better Auth
+  emailVerified   Boolean   @default(false)
   emailVerifiedAt DateTime?
-  role        UserRole @default(UNASSIGNED) // UNASSIGNED, CLIENT, CREATOR, ADMIN
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  role            UserRole  @default(UNASSIGNED) // UNASSIGNED, CLIENT, CREATOR, ADMIN
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   // Client-specific fields
   credits Int @default(2) // Accumulated credit balance
@@ -44,41 +45,44 @@ model User {
 
   // Creator mobile money info for product sales payouts
   mobileMoneyProvider String? // MTN, Vodafone, AirtelTigo
-  mobileMoneyNumber  String? // Phone number
-  mobileMoneyName    String? // Account name
+  mobileMoneyNumber   String? // Phone number
+  mobileMoneyName     String? // Account name
 
   // Relations
-  clientAppointments   Appointment[]         @relation("ClientAppointments")
-  creatorAppointments  Appointment[]         @relation("CreatorAppointments")
-  availabilities       Availability[]
-  transactions         CreditTransaction[]
-  payouts              Payout[]
-  skills               Skill[] //
-  portfolios           Portfolio[]
-  campaigns            Campaign[]
-  campaignApplications CampaignApplication[]
-  digitalProducts      DigitalProduct[]
-  productSales         DigitalProductSale[]  @relation("ProductBuyer")
-  productPurchases     DigitalProductSale[]  @relation("ProductSeller")
-  mediaAgency          MediaAgency?
-  services             Service[]
-  sessions             Session[]
-  accounts             Account[]
-  profileViews         ProfileView[] @relation("CreatorProfileViews")
-  clientChats          BookingConversation[] @relation("ClientChats")
-  creatorChats         BookingConversation[] @relation("CreatorChats")
-  sentBookingMessages  BookingMessage[]      @relation("SentBookingMessages")
-  bookingInvoices      BookingInvoice[]      @relation("BookingInvoiceCreator")
-  mediaInvoices        MediaInvoice[]        @relation("MediaInvoiceClient")
-  mediaCampaignAssets  MediaCampaignAsset[]  @relation("MediaCampaignAssetClient")
-  creatorDeliveryReports DeliveryReport[]    @relation("CreatorDeliveryReports")
-  clientDeliveryReports  DeliveryReport[]    @relation("ClientDeliveryReports")
-  clientLogisticsShipments  LogisticsShipment[] @relation("ClientLogisticsShipments")
-  creatorLogisticsShipments LogisticsShipment[] @relation("CreatorLogisticsShipments")
-  disputesFiled             Dispute[]           @relation("DisputesFiled")
-  disputesAgainst           Dispute[]           @relation("DisputesAgainst")
-  disputesResolved          Dispute[]           @relation("DisputesResolved")
+  clientAppointments        Appointment[]         @relation("ClientAppointments")
+  creatorAppointments       Appointment[]         @relation("CreatorAppointments")
+  availabilities            Availability[]
+  transactions              CreditTransaction[]
+  payouts                   Payout[]
+  skills                    Skill[] //
+  portfolios                Portfolio[]
+  campaigns                 Campaign[]
+  campaignApplications      CampaignApplication[]
+  digitalProducts           DigitalProduct[]
+  productSales              DigitalProductSale[]  @relation("ProductBuyer")
+  productPurchases          DigitalProductSale[]  @relation("ProductSeller")
+  mediaAgency               MediaAgency?
+  services                  Service[]
+  sessions                  Session[]
+  accounts                  Account[]
+  profileViews              ProfileView[]         @relation("CreatorProfileViews")
+  clientChats               BookingConversation[] @relation("ClientChats")
+  creatorChats              BookingConversation[] @relation("CreatorChats")
+  sentBookingMessages       BookingMessage[]      @relation("SentBookingMessages")
+  bookingInvoices           BookingInvoice[]      @relation("BookingInvoiceCreator")
+  mediaInvoices             MediaInvoice[]        @relation("MediaInvoiceClient")
+  mediaCampaignAssets       MediaCampaignAsset[]  @relation("MediaCampaignAssetClient")
+  creatorDeliveryReports    DeliveryReport[]      @relation("CreatorDeliveryReports")
+  clientDeliveryReports     DeliveryReport[]      @relation("ClientDeliveryReports")
+  clientLogisticsShipments  LogisticsShipment[]   @relation("ClientLogisticsShipments")
+  creatorLogisticsShipments LogisticsShipment[]   @relation("CreatorLogisticsShipments")
+  disputesFiled             Dispute[]             @relation("DisputesFiled")
+  disputesAgainst           Dispute[]             @relation("DisputesAgainst")
+  disputesResolved          Dispute[]             @relation("DisputesResolved")
   notifications             Notification[]
+  eventsOrganized           Event[]               @relation("EventOrganizer")
+  eventProposalsSent        EventProposal[]       @relation("EventProposalsSent")
+  eventPartnerships         EventPartnership[]    @relation("EventPartnerships")
 }
 
 model Notification {
@@ -108,24 +112,24 @@ model ProfileView {
 
 // Better Auth Account model - stores authentication credentials
 model Account {
-  id                   String   @id @default(uuid())
-  userId               String
-  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accountId            String   // Account ID from provider or userId for credentials
-  providerId           String   // Provider identifier (e.g., "credential", "google", "github")
-  accessToken          String?  // OAuth access token
-  refreshToken         String?  // OAuth refresh token
-  accessTokenExpiresAt DateTime? // When access token expires
+  id                    String    @id @default(uuid())
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId             String // Account ID from provider or userId for credentials
+  providerId            String // Provider identifier (e.g., "credential", "google", "github")
+  accessToken           String? // OAuth access token
+  refreshToken          String? // OAuth refresh token
+  accessTokenExpiresAt  DateTime? // When access token expires
   refreshTokenExpiresAt DateTime? // When refresh token expires
-  scope                String?  // OAuth scope
-  idToken              String?  // OAuth ID token
-  password             String?  // Hashed password for email/password auth
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  scope                 String? // OAuth scope
+  idToken               String? // OAuth ID token
+  password              String? // Hashed password for email/password auth
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
+  @@unique([accountId, providerId])
   @@index([userId])
   @@index([accountId, providerId])
-  @@unique([accountId, providerId])
 }
 
 model Session {
@@ -138,7 +142,7 @@ model Session {
   userAgent String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  
+
   @@index([userId])
   @@index([token])
 }
@@ -146,8 +150,8 @@ model Session {
 // Better Auth Verification model - stores email verification tokens and other verification data
 model Verification {
   id         String   @id @default(uuid())
-  identifier String   // The identifier for the verification request (e.g., email)
-  value      String   // The value to be verified (e.g., verification token)
+  identifier String // The identifier for the verification request (e.g., email)
+  value      String // The value to be verified (e.g., verification token)
   expiresAt  DateTime // When the verification expires
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -243,15 +247,15 @@ model Appointment {
 }
 
 model BookingConversation {
-  id            String      @id @default(uuid())
-  appointmentId String      @unique
-  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  id            String           @id @default(uuid())
+  appointmentId String           @unique
+  appointment   Appointment      @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   clientId      String
-  client        User        @relation("ClientChats", fields: [clientId], references: [id], onDelete: Cascade)
+  client        User             @relation("ClientChats", fields: [clientId], references: [id], onDelete: Cascade)
   creatorId     String
-  creator       User        @relation("CreatorChats", fields: [creatorId], references: [id], onDelete: Cascade)
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  creator       User             @relation("CreatorChats", fields: [creatorId], references: [id], onDelete: Cascade)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
   messages      BookingMessage[]
   invoices      BookingInvoice[]
 
@@ -366,34 +370,34 @@ enum PayoutStatus {
 }
 
 model Campaign {
-  id           String         @id @default(uuid())
-  clientId     String // Client who created the campaign
-  client       User           @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  title        String
-  brand        String // Brand/Company name
-  description  String         @db.Text
-  category     String // e.g., "Video", "Influencer", "Social"
-  subcategory  String? // e.g., "Clipping", "Product review"
-  budgetMin    Float? // Minimum budget
-  budgetMax    Float? // Maximum budget
-  followerMin  Int? // Minimum follower / audience size
-  followerMax  Int? // Maximum follower / audience size
-  location     String // City or region, e.g. "Accra", "Nationwide", "Remote"
-  country      String? // e.g. "Ghana". Older campaigns may not have one.
-  deadline     DateTime
-  targetAudience String?      @db.Text // Who the campaign should reach
-  deliverables String[]       @default([]) // Expected creator outputs
-  objectives   String[]       @default([]) // Campaign goals / objectives
-  benefits     String[]       @default([]) // Rewards & benefits for creators
-  requirements String[] // Array of requirement strings
-  faqs         Json? // [{ question: string, answer: string }]
+  id             String         @id @default(uuid())
+  clientId       String // Client who created the campaign
+  client         User           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  title          String
+  brand          String // Brand/Company name
+  description    String         @db.Text
+  category       String // e.g., "Video", "Influencer", "Social"
+  subcategory    String? // e.g., "Clipping", "Product review"
+  budgetMin      Float? // Minimum budget
+  budgetMax      Float? // Maximum budget
+  followerMin    Int? // Minimum follower / audience size
+  followerMax    Int? // Maximum follower / audience size
+  location       String // City or region, e.g. "Accra", "Nationwide", "Remote"
+  country        String? // e.g. "Ghana". Older campaigns may not have one.
+  deadline       DateTime
+  targetAudience String?        @db.Text // Who the campaign should reach
+  deliverables   String[]       @default([]) // Expected creator outputs
+  objectives     String[]       @default([]) // Campaign goals / objectives
+  benefits       String[]       @default([]) // Rewards & benefits for creators
+  requirements   String[] // Array of requirement strings
+  faqs           Json? // [{ question: string, answer: string }]
   /// Optional engagement goals for social campaigns: { views, likes, comments, shares, reach }
-  metricTargets Json?
-  paymentNote  String? // e.g. "Per creator", "Product + fee"
-  imageUrl     String? // Campaign image URL
-  status       CampaignStatus @default(DRAFT)
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  metricTargets  Json?
+  paymentNote    String? // e.g. "Per creator", "Product + fee"
+  imageUrl       String? // Campaign image URL
+  status         CampaignStatus @default(DRAFT)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   applications CampaignApplication[]
 
@@ -427,7 +431,7 @@ model CampaignApplication {
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
-  deliveryReport DeliveryReport?
+  deliveryReport    DeliveryReport?
   logisticsShipment LogisticsShipment?
 
   @@unique([campaignId, talentId]) // Prevent duplicate applications
@@ -444,30 +448,30 @@ enum DeliveryReportStatus {
 
 /// Creator delivery / proof-of-work report for a campaign hire or booking.
 model DeliveryReport {
-  id            String               @id @default(uuid())
-  applicationId String?              @unique
-  application   CampaignApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  appointmentId String?              @unique
-  appointment   Appointment?         @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
-  creatorId     String
-  creator       User                 @relation("CreatorDeliveryReports", fields: [creatorId], references: [id], onDelete: Cascade)
-  clientId      String
-  client        User                 @relation("ClientDeliveryReports", fields: [clientId], references: [id], onDelete: Cascade)
-  title         String
-  status        DeliveryReportStatus @default(DRAFT)
+  id             String               @id @default(uuid())
+  applicationId  String?              @unique
+  application    CampaignApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  appointmentId  String?              @unique
+  appointment    Appointment?         @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  creatorId      String
+  creator        User                 @relation("CreatorDeliveryReports", fields: [creatorId], references: [id], onDelete: Cascade)
+  clientId       String
+  client         User                 @relation("ClientDeliveryReports", fields: [clientId], references: [id], onDelete: Cascade)
+  title          String
+  status         DeliveryReportStatus @default(DRAFT)
   /// [{ id, label, done }]
-  checklist     Json
-  proofLinks    String[]             @default([])
+  checklist      Json
+  proofLinks     String[]             @default([])
   /// [{ url, name, type, size, key }]
-  proofFiles    Json                 @default("[]")
-  proofNotes    String?              @db.Text
+  proofFiles     Json                 @default("[]")
+  proofNotes     String?              @db.Text
   /// { targets, entries[], platform, postUrl, views, likes, comments, shares, reach, source }
-  metrics       Json?
-  clientFeedback String?             @db.Text
-  submittedAt   DateTime?
-  reviewedAt    DateTime?
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
+  metrics        Json?
+  clientFeedback String?              @db.Text
+  submittedAt    DateTime?
+  reviewedAt     DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
 
   @@index([creatorId, status, updatedAt])
   @@index([clientId, status, updatedAt])
@@ -498,46 +502,46 @@ enum LogisticsDisposition {
 
 /// Self-managed product kit logistics between brand and creator (proof only).
 model LogisticsShipment {
-  id            String                  @id @default(uuid())
+  id            String               @id @default(uuid())
   /// Campaign hire kits (optional when linked to a talent booking instead).
-  applicationId String?                 @unique
-  application   CampaignApplication?    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId String?              @unique
+  application   CampaignApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   /// Direct talent booking kits (optional when linked to a campaign hire instead).
-  appointmentId String?                 @unique
-  appointment   Appointment?            @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  appointmentId String?              @unique
+  appointment   Appointment?         @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   clientId      String
-  client        User                    @relation("ClientLogisticsShipments", fields: [clientId], references: [id], onDelete: Cascade)
+  client        User                 @relation("ClientLogisticsShipments", fields: [clientId], references: [id], onDelete: Cascade)
   creatorId     String
-  creator       User                    @relation("CreatorLogisticsShipments", fields: [creatorId], references: [id], onDelete: Cascade)
+  creator       User                 @relation("CreatorLogisticsShipments", fields: [creatorId], references: [id], onDelete: Cascade)
 
-  title         String
-  status        LogisticsShipmentStatus @default(DRAFT)
-  mode          String                  @default("SELF_MANAGED")
+  title       String
+  status      LogisticsShipmentStatus @default(DRAFT)
+  mode        String                  @default("SELF_MANAGED")
   /// Gift = creator keeps it. Returnable = brand expects it back.
-  disposition   LogisticsDisposition    @default(GIFT)
+  disposition LogisticsDisposition    @default(GIFT)
 
   courier       String?
   riderNumber   String?
   trackingRef   String?
-  dispatchNotes String?                 @db.Text
+  dispatchNotes String?   @db.Text
   dispatchedAt  DateTime?
   /// [{ url, name, type, size, key }]
-  proofFiles    Json                    @default("[]")
+  proofFiles    Json      @default("[]")
 
-  receiveNotes  String?                 @db.Text
-  receivedAt    DateTime?
-  problemNotes  String?                 @db.Text
+  receiveNotes String?   @db.Text
+  receivedAt   DateTime?
+  problemNotes String?   @db.Text
 
   returnRequestedAt DateTime?
-  returnNotes       String?             @db.Text
+  returnNotes       String?   @db.Text
   returnAckedAt     DateTime?
-  returnAckNotes    String?             @db.Text
+  returnAckNotes    String?   @db.Text
 
   /// [{ id, at, actorId, actorRole, type, message, meta? }]
-  events        Json                    @default("[]")
+  events Json @default("[]")
 
-  createdAt     DateTime                @default(now())
-  updatedAt     DateTime                @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([clientId, status, updatedAt])
   @@index([creatorId, status, updatedAt])
@@ -601,43 +605,43 @@ enum SaleStatus {
 }
 
 model MediaAgency {
-  id                 String            @id @default(uuid())
-  userId             String?           @unique // Optional: linked to User account if authenticated
-  user               User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
-  agencyName         String
-  contactName        String
-  email              String
-  phone              String?
-  website            String?
-  address            String?
-  city               String?
-  region             String?
-  country            String            @default("Ghana")
-  description        String?           @db.Text
-  logoUrl            String? // Agency logo
+  id                  String            @id @default(uuid())
+  userId              String?           @unique // Optional: linked to User account if authenticated
+  user                User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  agencyName          String
+  contactName         String
+  email               String
+  phone               String?
+  website             String?
+  address             String?
+  city                String?
+  region              String?
+  country             String            @default("Ghana")
+  description         String?           @db.Text
+  logoUrl             String? // Agency logo
   /// Primary vertical chosen at signup — scopes dashboard (TV vs Radio, etc.)
-  primaryMediaType   MediaType?
+  primaryMediaType    MediaType?
   /// Shared package specials / notes shown with buyer packages (billboard, digital, etc.)
-  customPackageNotes String?           @db.Text
-  customPackageTerms String?           @db.Text
+  customPackageNotes  String?           @db.Text
+  customPackageTerms  String?           @db.Text
   /// Optional booking window buyers see as availability for package inventory
-  rateCardValidFrom  DateTime?
-  rateCardValidTo    DateTime?
+  rateCardValidFrom   DateTime?
+  rateCardValidTo     DateTime?
   rateCardLastUpdated DateTime?
-  verificationStatus MediaAgencyStatus @default(PENDING)
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
+  verificationStatus  MediaAgencyStatus @default(PENDING)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
-  listings MediaListing[]
-  bookings MediaBooking[]
-  termsAndConditions MediaAgencyTC[]
-  reports MediaAgencyReport[]
+  listings                 MediaListing[]
+  bookings                 MediaBooking[]
+  termsAndConditions       MediaAgencyTC[]
+  reports                  MediaAgencyReport[]
   transmissionCertificates TransmissionCertificate[]
-  rateCards RateCard[]
-  rateCardBookings RateCardBookingItem[]
-  negotiations MediaNegotiation[]
-  mediaInvoices MediaInvoice[]
-  campaignAssets MediaCampaignAsset[]
+  rateCards                RateCard[]
+  rateCardBookings         RateCardBookingItem[]
+  negotiations             MediaNegotiation[]
+  mediaInvoices            MediaInvoice[]
+  campaignAssets           MediaCampaignAsset[]
 
   @@index([verificationStatus, createdAt])
   @@index([primaryMediaType])
@@ -672,8 +676,8 @@ model MediaListing {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
-  bookings MediaBooking[]
-  packages MediaListingPackage[]
+  bookings    MediaBooking[]
+  packages    MediaListingPackage[]
   timeClasses MediaListingTimeClass[]
 
   @@index([agencyId, status])
@@ -684,10 +688,10 @@ model MediaListing {
 model MediaListingTimeClass {
   id           String       @id @default(uuid())
   listingId    String
-  listing      MediaListing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  label        String       // e.g. "Premium", "M1", "M2"
-  timeRange    String       // e.g. "6:00am - 10:00am"
-  ratePer30Sec Float        // Rate in GHS per 30-second spot
+  listing      MediaListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  label        String // e.g. "Premium", "M1", "M2"
+  timeRange    String // e.g. "6:00am - 10:00am"
+  ratePer30Sec Float // Rate in GHS per 30-second spot
   sortOrder    Int          @default(0)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
@@ -696,17 +700,17 @@ model MediaListingTimeClass {
 }
 
 model MediaListingPackage {
-  id                String       @id @default(uuid())
-  listingId         String
-  listing           MediaListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  name               String       // e.g. "Morning Show Package", "Prime Time Package"
-  price              Float        // in GHS
-  duration           String?      // e.g. "30 seconds"
-  spots              Int?         // number of spots
-  estimatedViewers   String?      // e.g. "2.5M+ viewers"
-  sortOrder          Int          @default(0)
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
+  id               String       @id @default(uuid())
+  listingId        String
+  listing          MediaListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  name             String // e.g. "Morning Show Package", "Prime Time Package"
+  price            Float // in GHS
+  duration         String? // e.g. "30 seconds"
+  spots            Int? // number of spots
+  estimatedViewers String? // e.g. "2.5M+ viewers"
+  sortOrder        Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
   @@index([listingId])
 }
@@ -786,33 +790,33 @@ enum RateType {
 }
 
 model MediaAgencyTC {
-  id          String   @id @default(uuid())
-  agencyId    String
-  agency      MediaAgency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  title       String
-  content     String   @db.Text // Terms and conditions content
-  version     Int      @default(1) // Version number
-  isActive    Boolean  @default(true) // Only one active TC per agency
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String      @id @default(uuid())
+  agencyId  String
+  agency    MediaAgency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  title     String
+  content   String      @db.Text // Terms and conditions content
+  version   Int         @default(1) // Version number
+  isActive  Boolean     @default(true) // Only one active TC per agency
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
 
   @@index([agencyId, isActive])
   @@index([agencyId, createdAt])
 }
 
 model MediaAgencyReport {
-  id          String   @id @default(uuid())
-  agencyId    String
-  agency      MediaAgency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  bookingId   String?  // Optional: link to specific booking
-  reportType  ReportType
-  title       String
-  content     String?  @db.Text
-  metrics     Json?    // Flexible JSON for various metrics (views, impressions, etc.)
-  startDate   DateTime
-  endDate     DateTime
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String      @id @default(uuid())
+  agencyId   String
+  agency     MediaAgency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  bookingId  String? // Optional: link to specific booking
+  reportType ReportType
+  title      String
+  content    String?     @db.Text
+  metrics    Json? // Flexible JSON for various metrics (views, impressions, etc.)
+  startDate  DateTime
+  endDate    DateTime
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
 
   @@index([agencyId, createdAt])
   @@index([bookingId])
@@ -829,21 +833,21 @@ enum ReportType {
 }
 
 model TransmissionCertificate {
-  id              String   @id @default(uuid())
-  agencyId        String
-  agency          MediaAgency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  bookingId       String?  // Optional: link to specific booking
-  campaignRefId   String   // Campaign reference ID
-  fileUrl         String   // URL to uploaded PDF/image
-  fileName        String   // Original filename
-  fileType        String   // MIME type (application/pdf, image/jpeg, etc.)
-  fileSize        Int?     // File size in bytes
-  airDate         DateTime // Date when ad aired
-  airTime         String?  // Time when ad aired (e.g., "14:30")
-  stationName     String?  // Radio/TV station name
-  notes           String?  @db.Text // Additional notes
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id            String      @id @default(uuid())
+  agencyId      String
+  agency        MediaAgency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  bookingId     String? // Optional: link to specific booking
+  campaignRefId String // Campaign reference ID
+  fileUrl       String // URL to uploaded PDF/image
+  fileName      String // Original filename
+  fileType      String // MIME type (application/pdf, image/jpeg, etc.)
+  fileSize      Int? // File size in bytes
+  airDate       DateTime // Date when ad aired
+  airTime       String? // Time when ad aired (e.g., "14:30")
+  stationName   String? // Radio/TV station name
+  notes         String?     @db.Text // Additional notes
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 
   @@index([agencyId, createdAt])
   @@index([bookingId])
@@ -853,27 +857,27 @@ model TransmissionCertificate {
 
 /// Client-uploaded creatives (TVC, jingle, etc.) for a media booking.
 model MediaCampaignAsset {
-  id            String                   @id @default(uuid())
-  clientId      String
-  client        User                     @relation("MediaCampaignAssetClient", fields: [clientId], references: [id], onDelete: Cascade)
-  agencyId      String
-  agency        MediaAgency              @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  id           String                   @id @default(uuid())
+  clientId     String
+  client       User                     @relation("MediaCampaignAssetClient", fields: [clientId], references: [id], onDelete: Cascade)
+  agencyId     String
+  agency       MediaAgency              @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   /// RATE_CARD | MEDIA
-  bookingType   String
-  bookingId     String
-  campaignName  String?
-  title         String?
+  bookingType  String
+  bookingId    String
+  campaignName String?
+  title        String?
   /// tvc | jingle | produced-spot | live-read | lpm | sponsorship | announcement | other
-  assetType     String
-  fileUrl       String
-  fileName      String
-  fileType      String
-  fileSize      Int?
-  fileKey       String?
-  notes         String?                  @db.Text
-  status        MediaCampaignAssetStatus @default(SUBMITTED)
-  createdAt     DateTime                 @default(now())
-  updatedAt     DateTime                 @updatedAt
+  assetType    String
+  fileUrl      String
+  fileName     String
+  fileType     String
+  fileSize     Int?
+  fileKey      String?
+  notes        String?                  @db.Text
+  status       MediaCampaignAssetStatus @default(SUBMITTED)
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
 
   @@index([clientId, createdAt])
   @@index([agencyId, createdAt])
@@ -893,21 +897,21 @@ enum MediaCampaignAssetStatus {
 // Similar to Notion tables but with booking intelligence
 
 model RateCard {
-  id          String   @id @default(uuid())
+  id          String      @id @default(uuid())
   agencyId    String
   agency      MediaAgency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  title       String   // Rate card title/name
-  description String?  @db.Text // Optional description
-  isPublished Boolean  @default(false) // Whether rate card is visible to users
-  
+  title       String // Rate card title/name
+  description String?     @db.Text // Optional description
+  isPublished Boolean     @default(false) // Whether rate card is visible to users
+
   // Media listing integration fields
-  listingId   String?  // Optional: Link to existing MediaListing
-  listingType MediaType? // Media type (TV, RADIO, BILLBOARD, etc.)
-  location    String?  // Location/city for display on frontend
-  reach       String?  // e.g., "2M+ listeners", "5M+ viewers"
-  demographics String[] @default([]) // Target demographics
-  imageUrl    String?  // Optional image/logo URL
-  
+  listingId    String? // Optional: Link to existing MediaListing
+  listingType  MediaType? // Media type (TV, RADIO, BILLBOARD, etc.)
+  location     String? // Location/city for display on frontend
+  reach        String? // e.g., "2M+ listeners", "5M+ viewers"
+  demographics String[]   @default([]) // Target demographics
+  imageUrl     String? // Optional image/logo URL
+
   lastUpdated DateTime @updatedAt
   createdAt   DateTime @default(now())
 
@@ -921,13 +925,13 @@ model RateCard {
 }
 
 model RateCardSection {
-  id          String   @id @default(uuid())
-  rateCardId  String
-  rateCard    RateCard @relation(fields: [rateCardId], references: [id], onDelete: Cascade)
-  title       String   // Section heading (e.g., "TV Rates", "Radio Packages")
-  sortOrder   Int      @default(0) // Order of sections
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(uuid())
+  rateCardId String
+  rateCard   RateCard @relation(fields: [rateCardId], references: [id], onDelete: Cascade)
+  title      String // Section heading (e.g., "TV Rates", "Radio Packages")
+  sortOrder  Int      @default(0) // Order of sections
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   tables SmartTable[]
 
@@ -935,13 +939,13 @@ model RateCardSection {
 }
 
 model SmartTable {
-  id          String   @id @default(uuid())
-  sectionId   String
-  section     RateCardSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  title       String?  // Optional table title
-  sortOrder   Int      @default(0) // Order within section
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String          @id @default(uuid())
+  sectionId String
+  section   RateCardSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  title     String? // Optional table title
+  sortOrder Int             @default(0) // Order within section
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
 
   columns SmartTableColumn[]
   rows    SmartTableRow[]
@@ -959,17 +963,17 @@ enum ColumnDataType {
 }
 
 model SmartTableColumn {
-  id                    String        @id @default(uuid())
-  tableId               String
-  table                 SmartTable    @relation(fields: [tableId], references: [id], onDelete: Cascade)
-  name                  String        // Column name (e.g., "Package Name", "Price")
-  dataType              ColumnDataType // Type of data this column holds
-  displayOrder          Int           @default(0) // Column order
-  isVisibleOnFrontend   Boolean       @default(true) // Show to users or internal only
-  isRequiredForBooking  Boolean       @default(false) // Must have value for booking
-  config                Json?         // JSON config: dropdown options, currency format, validation rules
-  createdAt             DateTime      @default(now())
-  updatedAt             DateTime      @updatedAt
+  id                   String         @id @default(uuid())
+  tableId              String
+  table                SmartTable     @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  name                 String // Column name (e.g., "Package Name", "Price")
+  dataType             ColumnDataType // Type of data this column holds
+  displayOrder         Int            @default(0) // Column order
+  isVisibleOnFrontend  Boolean        @default(true) // Show to users or internal only
+  isRequiredForBooking Boolean        @default(false) // Must have value for booking
+  config               Json? // JSON config: dropdown options, currency format, validation rules
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
   cells SmartTableCell[]
 
@@ -977,15 +981,15 @@ model SmartTableColumn {
 }
 
 model SmartTableRow {
-  id          String   @id @default(uuid())
-  tableId     String
-  table       SmartTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
-  isBookable  Boolean  @default(true) // Can users book this row?
-  sortOrder   Int      @default(0) // Row order
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String     @id @default(uuid())
+  tableId    String
+  table      SmartTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  isBookable Boolean    @default(true) // Can users book this row?
+  sortOrder  Int        @default(0) // Row order
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
 
-  cells SmartTableCell[]
+  cells        SmartTableCell[]
   bookingItems RateCardBookingItem[]
 
   @@index([tableId, sortOrder])
@@ -993,14 +997,14 @@ model SmartTableRow {
 }
 
 model SmartTableCell {
-  id        String   @id @default(uuid())
+  id        String           @id @default(uuid())
   rowId     String
-  row       SmartTableRow @relation(fields: [rowId], references: [id], onDelete: Cascade)
+  row       SmartTableRow    @relation(fields: [rowId], references: [id], onDelete: Cascade)
   columnId  String
   column    SmartTableColumn @relation(fields: [columnId], references: [id], onDelete: Cascade)
-  value     String?  @db.Text // Cell value as string (parsed based on column dataType)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  value     String?          @db.Text // Cell value as string (parsed based on column dataType)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
 
   @@unique([rowId, columnId]) // One cell per row-column combination
   @@index([rowId])
@@ -1008,35 +1012,35 @@ model SmartTableCell {
 }
 
 model RateCardBookingItem {
-  id              String        @id @default(uuid())
-  rowId           String
-  row             SmartTableRow @relation(fields: [rowId], references: [id], onDelete: Restrict)
-  rateCardId      String
-  rateCard        RateCard      @relation("RateCardBookings", fields: [rateCardId], references: [id], onDelete: Restrict)
-  agencyId        String
-  agency          MediaAgency   @relation(fields: [agencyId], references: [id], onDelete: Restrict)
-  mediaInvoiceId  String?
-  mediaInvoice    MediaInvoice? @relation(fields: [mediaInvoiceId], references: [id], onDelete: SetNull)
-  
+  id             String        @id @default(uuid())
+  rowId          String
+  row            SmartTableRow @relation(fields: [rowId], references: [id], onDelete: Restrict)
+  rateCardId     String
+  rateCard       RateCard      @relation("RateCardBookings", fields: [rateCardId], references: [id], onDelete: Restrict)
+  agencyId       String
+  agency         MediaAgency   @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  mediaInvoiceId String?
+  mediaInvoice   MediaInvoice? @relation(fields: [mediaInvoiceId], references: [id], onDelete: SetNull)
+
   // Snapshot of row data at booking time (never changes)
-  snapshotData    Json          @db.JsonB // Complete snapshot: { columnName: value, ... }
-  snapshotPrice  Float?        // Extracted price for quick reference
-  snapshotUnit   String?       // Price unit (e.g., "per spot", "per day")
-  snapshotDescription String?   @db.Text // Extracted description/ad name
-  
+  snapshotData        Json    @db.JsonB // Complete snapshot: { columnName: value, ... }
+  snapshotPrice       Float? // Extracted price for quick reference
+  snapshotUnit        String? // Price unit (e.g., "per spot", "per day")
+  snapshotDescription String? @db.Text // Extracted description/ad name
+
   // Booking details
   mediaCampaignName String?
-  clientName     String
-  clientEmail    String
-  clientPhone    String?
-  quantity       Int?          // Number of units (spots, days, etc.)
-  startDate      DateTime?
-  endDate        DateTime?
-  totalAmount    Float?
-  status         BookingStatus @default(PENDING)
-  notes          String?       @db.Text
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  clientName        String
+  clientEmail       String
+  clientPhone       String?
+  quantity          Int? // Number of units (spots, days, etc.)
+  startDate         DateTime?
+  endDate           DateTime?
+  totalAmount       Float?
+  status            BookingStatus @default(PENDING)
+  notes             String?       @db.Text
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   @@index([rowId])
   @@index([rateCardId])
@@ -1047,32 +1051,32 @@ model RateCardBookingItem {
 
 /// Paid media receipt created after successful Paystack checkout.
 model MediaInvoice {
-  id               String             @id @default(uuid())
-  invoiceNumber    String             @unique
+  id               String                @id @default(uuid())
+  invoiceNumber    String                @unique
   clientId         String
-  client           User               @relation("MediaInvoiceClient", fields: [clientId], references: [id], onDelete: Cascade)
+  client           User                  @relation("MediaInvoiceClient", fields: [clientId], references: [id], onDelete: Cascade)
   /// Primary agency when the checkout is for a single station; null for multi-agency carts.
   agencyId         String?
-  agency           MediaAgency?       @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+  agency           MediaAgency?          @relation(fields: [agencyId], references: [id], onDelete: SetNull)
   clientName       String
   clientEmail      String
   clientPhone      String?
-  paymentReference String             @unique
-  currency         String             @default("GHS")
+  paymentReference String                @unique
+  currency         String                @default("GHS")
   subtotal         Float?
   vat              Float?
   nhilGetfund      Float?
   amount           Float
-  status           MediaInvoiceStatus @default(PAID)
+  status           MediaInvoiceStatus    @default(PAID)
   /// MEDIA_PLANNER_CART | RATE_CARD
   source           String
   title            String
   /// [{ description, quantity, unitAmount, total, agencyId, agencyName, rateCardTitle, bookingItemId }]
   lineItems        Json
-  notes            String?            @db.Text
-  paidAt           DateTime           @default(now())
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
+  notes            String?               @db.Text
+  paidAt           DateTime              @default(now())
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
   bookingItems     RateCardBookingItem[]
 
   @@index([clientId, createdAt])
@@ -1110,11 +1114,11 @@ enum MediaNegotiationMessageType {
 
 /// Client ↔ station negotiation thread for media booking discounts.
 model MediaNegotiation {
-  id                   String                   @id @default(uuid())
+  id                   String                    @id @default(uuid())
   sourceType           MediaNegotiationSource
   sourceId             String
   agencyId             String
-  agency               MediaAgency              @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency               MediaAgency               @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   clientUserId         String?
   clientEmail          String
   clientName           String?
@@ -1126,10 +1130,10 @@ model MediaNegotiation {
   proposedAmount       Float?
   counterAmount        Float?
   agreedAmount         Float?
-  status               MediaNegotiationStatus   @default(OPEN)
+  status               MediaNegotiationStatus    @default(OPEN)
   messages             MediaNegotiationMessage[]
-  createdAt            DateTime                 @default(now())
-  updatedAt            DateTime                 @updatedAt
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
 
   @@unique([sourceType, sourceId])
   @@index([agencyId, status, updatedAt])
@@ -1138,16 +1142,16 @@ model MediaNegotiation {
 }
 
 model MediaNegotiationMessage {
-  id            String                       @id @default(uuid())
+  id            String                      @id @default(uuid())
   negotiationId String
-  negotiation   MediaNegotiation             @relation(fields: [negotiationId], references: [id], onDelete: Cascade)
+  negotiation   MediaNegotiation            @relation(fields: [negotiationId], references: [id], onDelete: Cascade)
   senderRole    String // CLIENT | AGENCY | SYSTEM
   senderUserId  String?
-  type          MediaNegotiationMessageType  @default(TEXT)
-  body          String                       @db.Text
+  type          MediaNegotiationMessageType @default(TEXT)
+  body          String                      @db.Text
   /// { discountPct?, amount? }
   meta          Json?
-  createdAt     DateTime                     @default(now())
+  createdAt     DateTime                    @default(now())
 
   @@index([negotiationId, createdAt])
 }
@@ -1199,6 +1203,231 @@ model McpRefreshToken {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+enum EventStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum EventProposalStatus {
+  PENDING
+  COUNTERED
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
+enum EventPartnershipStatus {
+  /// Agreed and active (payment, delivery and reporting in progress).
+  AGREED
+  /// Payment settled and the post-event report approved.
+  COMPLETED
+  CANCELLED
+}
+
+enum EventProposalMessageType {
+  TEXT
+  OFFER
+  COUNTER
+  ACCEPT
+  DECLINE
+  WITHDRAW
+  SYSTEM
+}
+
+enum EventDeliverableParty {
+  ORGANIZER
+  PARTNER
+}
+
+enum EventDeliverableStatus {
+  PENDING
+  DELIVERED
+  CONFIRMED
+}
+
+enum EventReportStatus {
+  SUBMITTED
+  APPROVED
+  REVISION_REQUESTED
+}
+
+/// Event open for sponsorship and partnerships. Organizer is any signed-in user (capability, not a role).
+model Event {
+  id              String      @id @default(uuid())
+  organizerId     String
+  organizer       User        @relation("EventOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  slug            String      @unique
+  title           String
+  description     String      @db.Text
+  category        String
+  venue           String?
+  city            String
+  country         String?     @default("Ghana")
+  startsAt        DateTime
+  endsAt          DateTime?
+  imageUrl        String?
+  /// Cash the organizer is trying to raise (GH₵). In-kind value is never added to this.
+  fundingTarget   Float?
+  status          EventStatus @default(PENDING_REVIEW)
+  rejectionReason String?     @db.Text
+  reviewedById    String?
+  reviewedAt      DateTime?
+  publishedAt     DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  packages     EventSponsorshipPackage[]
+  proposals    EventProposal[]
+  partnerships EventPartnership[]
+
+  @@index([status, startsAt])
+  @@index([organizerId, createdAt])
+}
+
+model EventSponsorshipPackage {
+  id                String   @id @default(uuid())
+  eventId           String
+  event             Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name              String
+  description       String?  @db.Text
+  /// Cash contribution the organizer asks for (GH₵). Null for purely in-kind packages.
+  cashAmount        Float?
+  /// Products, media or services offered in return. Valued separately from cash.
+  inKindDescription String?  @db.Text
+  inKindValue       Float?
+  benefits          String[] @default([])
+  /// How many partners this package can take. Null = unlimited.
+  slots             Int?
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  proposals EventProposal[]
+
+  @@index([eventId, sortOrder])
+}
+
+/// A sponsor's or partner's offer on an event. Counter-offers stay on the same row.
+model EventProposal {
+  id                 String                   @id @default(uuid())
+  eventId            String
+  event              Event                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  packageId          String?
+  package            EventSponsorshipPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  proposerId         String
+  proposer           User                     @relation("EventProposalsSent", fields: [proposerId], references: [id], onDelete: Cascade)
+  cashAmount         Float?
+  inKindDescription  String?                  @db.Text
+  inKindValue        Float?
+  message            String?                  @db.Text
+  /// Deprecated: counter-offers now live in the negotiation thread and update the current terms above.
+  counterCashAmount  Float?
+  counterInKindValue Float?
+  counterMessage     String?                  @db.Text
+  /// Who made the offer currently on the table: PARTNER or ORGANIZER.
+  lastOfferBy        String                   @default("PARTNER")
+  status             EventProposalStatus      @default(PENDING)
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  partnership EventPartnership?
+  messages    EventProposalMessage[]
+
+  @@index([eventId, status])
+  @@index([proposerId, createdAt])
+}
+
+/// Agreed deal created when a proposal is accepted. Cash and in-kind stay in separate fields for reporting.
+model EventPartnership {
+  id                String                 @id @default(uuid())
+  eventId           String
+  event             Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  proposalId        String                 @unique
+  proposal          EventProposal          @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  partnerId         String
+  partner           User                   @relation("EventPartnerships", fields: [partnerId], references: [id], onDelete: Cascade)
+  cashAmount        Float                  @default(0)
+  inKindDescription String?                @db.Text
+  inKindValue       Float                  @default(0)
+  status            EventPartnershipStatus @default(AGREED)
+  agreedAt          DateTime               @default(now())
+  /// Cash is paid directly between the parties. These record the handover; Payollar does not hold the money.
+  cashSentAt        DateTime?
+  cashReference     String?
+  cashNote          String?                @db.Text
+  cashReceivedAt    DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  deliverables EventDeliverable[]
+  report       EventReport?
+
+  @@index([eventId, status])
+  @@index([partnerId])
+}
+
+/// One message or structured offer in a proposal's negotiation thread.
+model EventProposalMessage {
+  id                String                   @id @default(uuid())
+  proposalId        String
+  proposal          EventProposal            @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  senderId          String?
+  /// ORGANIZER | PARTNER | SYSTEM
+  senderSide        String
+  type              EventProposalMessageType @default(TEXT)
+  body              String?                  @db.Text
+  cashAmount        Float?
+  inKindValue       Float?
+  inKindDescription String?                  @db.Text
+  createdAt         DateTime                 @default(now())
+
+  @@index([proposalId, createdAt])
+}
+
+/// Something one side of the partnership promised to deliver.
+model EventDeliverable {
+  id            String                 @id @default(uuid())
+  partnershipId String
+  partnership   EventPartnership       @relation(fields: [partnershipId], references: [id], onDelete: Cascade)
+  party         EventDeliverableParty
+  title         String
+  description   String?                @db.Text
+  status        EventDeliverableStatus @default(PENDING)
+  proofUrl      String?
+  proofNote     String?                @db.Text
+  deliveredAt   DateTime?
+  confirmedAt   DateTime?
+  sortOrder     Int                    @default(0)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  @@index([partnershipId, sortOrder])
+}
+
+/// Post-event report the organizer sends to a sponsor or partner.
+model EventReport {
+  id            String            @id @default(uuid())
+  partnershipId String            @unique
+  partnership   EventPartnership  @relation(fields: [partnershipId], references: [id], onDelete: Cascade)
+  status        EventReportStatus @default(SUBMITTED)
+  summary       String            @db.Text
+  attendance    Int?
+  reach         Int?
+  highlights    String?           @db.Text
+  proofLinks    String[]          @default([])
+  proofImages   String[]          @default([])
+  feedback      String?           @db.Text
+  submittedAt   DateTime          @default(now())
+  reviewedAt    DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
 }
 
 enum DisputeType {

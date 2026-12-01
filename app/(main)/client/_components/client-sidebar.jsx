@@ -19,6 +19,7 @@ import {
   Megaphone,
   Package,
   Scale,
+  CalendarDays,
 } from "lucide-react";
 import {
   Sidebar,
@@ -70,6 +71,7 @@ const menuItems = [
   { title: "Messages", icon: MessageCircle, href: "/messages" },
   { title: "Disputes", icon: Scale, href: "/client/disputes" },
   { title: "Campaigns", icon: BarChart3, href: "/client/campaigns" },
+  { title: "Events", icon: CalendarDays, href: "/client/events" },
   { title: "Product logistics", icon: Package, href: "/client/logistics" },
   {
     title: "Reports",

@@ -11,33 +11,30 @@ function toClientProps(value) {
 export default async function CreatorProfilePage({ params }) {
   const { id } = await params;
 
-  try {
-    // Fetch creator/talent data and available slots in parallel
-    // If slots fail, we'll still show the profile with empty slots
-    const [doctorData, slotsData] = await Promise.allSettled([
-      getDoctorById(id),
-      getAvailableTimeSlots(id).catch(() => ({ days: [] })),
-    ]);
+  // Fetch creator/talent data and available slots in parallel.
+  // If slots fail, we'll still show the profile with empty slots.
+  const [doctorData, slotsData] = await Promise.allSettled([
+    getDoctorById(id),
+    getAvailableTimeSlots(id).catch(() => ({ days: [] })),
+  ]);
 
-    const doctor =
-      doctorData.status === "fulfilled" ? doctorData.value?.doctor : null;
-    const availableDays =
-      slotsData.status === "fulfilled" ? slotsData.value?.days || [] : [];
+  const doctor =
+    doctorData.status === "fulfilled" ? doctorData.value?.doctor : null;
+  const availableDays =
+    slotsData.status === "fulfilled" ? slotsData.value?.days || [] : [];
 
-    if (!doctor) {
-      redirect("/talents");
-    }
+  // redirect() throws, so keep it outside try/catch.
+  if (!doctor) redirect("/talents");
 
-    await recordCreatorProfileView(doctor.id).catch(() => null);
+  // Creators with a username live at payollar.com/{username}; keep old links working.
+  if (doctor.username) redirect(`/${doctor.username}`);
 
-    return (
-      <DoctorProfile
-        doctor={toClientProps(doctor)}
-        availableDays={toClientProps(availableDays)}
-      />
-    );
-  } catch (error) {
-    console.error("Error loading creator profile:", error);
-    redirect("/talents");
-  }
+  await recordCreatorProfileView(doctor.id).catch(() => null);
+
+  return (
+    <DoctorProfile
+      doctor={toClientProps(doctor)}
+      availableDays={toClientProps(availableDays)}
+    />
+  );
 }

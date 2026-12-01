@@ -54,7 +54,7 @@ const faqCategories = {
     {
       question: "How do I contact support?",
       answer:
-        "Use Contact Support (/contact-support) to send a message and optionally attach screenshots or PDFs. You can also email hey@payollar.com or call +233 (55) 820-7902. We usually reply within 24 hours.",
+        "Use Contact Support (/contact-support) to send a message and optionally attach screenshots or PDFs. You can also email hey@payollar.com or call 0243442223. We usually reply within 24 hours.",
     },
   ],
   client: [
@@ -471,10 +471,10 @@ export default function HelpPage() {
             <p className="text-sm text-slate-500">
               Typical reply within 24 hours. Phone:{" "}
               <a
-                href="tel:+233558207902"
+                href="tel:+233243442223"
                 className="font-medium text-slate-700 hover:underline"
               >
-                +233 (55) 820-7902
+                0243442223
               </a>
             </p>
           </CardContent>

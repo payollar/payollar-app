@@ -22,6 +22,7 @@ import {
   BadgeCheck,
   Scale,
   Receipt,
+  CalendarDays,
 } from "lucide-react";
 import {
   Sidebar,
@@ -51,6 +52,7 @@ const operationsItems = [
   { title: "Verification", icon: AlertCircle, href: "/admin?tab=pending" },
   { title: "Disputes", icon: Scale, href: "/admin?tab=disputes" },
   { title: "Campaigns", icon: Megaphone, href: "/admin?tab=campaigns" },
+  { title: "Events", icon: CalendarDays, href: "/admin?tab=events" },
   { title: "Logistics", icon: Truck, href: "/admin?tab=logistics" },
   { title: "Negotiations", icon: Percent, href: "/admin?tab=negotiations" },
   { title: "Payouts", icon: CreditCard, href: "/admin?tab=payouts" },

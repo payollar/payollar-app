@@ -14,6 +14,7 @@ export default function ConditionalHeader() {
     pathname?.startsWith("/chat") ||
     pathname?.startsWith("/messages") ||
     pathname?.startsWith("/campaigns") ||
+    pathname?.startsWith("/events") ||
     pathname?.startsWith("/products") ||
     pathname?.startsWith("/rate-cards") ||
     pathname?.startsWith("/help") ||

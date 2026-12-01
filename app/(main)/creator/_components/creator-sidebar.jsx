@@ -21,6 +21,7 @@ import {
   Package,
   Trophy,
   Scale,
+  CalendarDays,
 } from "lucide-react";
 import {
   Sidebar,
@@ -77,6 +78,11 @@ const menuItems = [
     title: "Campaigns",
     icon: FileText,
     href: "/creator/applications",
+  },
+  {
+    title: "Events",
+    icon: CalendarDays,
+    href: "/creator/events",
   },
   {
     title: "Product logistics",

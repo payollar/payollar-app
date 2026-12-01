@@ -728,12 +728,6 @@ export function UsersDashboard({ initialUsers, initialStats, initialPagination }
                           {selectedUser._count?.digitalProducts || 0}
                         </p>
                       </div>
-                      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                        <p className="text-xs text-slate-500">Credits</p>
-                        <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-950">
-                          {selectedUser.credits || 0}
-                        </p>
-                      </div>
                     </>
                   ) : null}
                   {selectedUser.role === "CLIENT" ? (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { creatorProfilePath } from "@/lib/creator-profile-url";
 import Image from "next/image";
 import Link from "next/link";
 import { BorderBeam } from "border-beam";
@@ -139,7 +140,7 @@ function TalentCard({ talent }) {
   const shownServices = services.slice(0, 1);
   const skills = (talent.skills || []).slice(0, 2);
   const extraSkills = Math.max(0, (talent.skills || []).length - skills.length);
-  const profileHref = `/talents/${encodeURIComponent(talent.specialty || "all")}/${talent.id}`;
+  const profileHref = creatorProfilePath(talent);
 
   const service = shownServices[0];
   const moreServices = Math.max(0, servicesCount - (service ? 1 : 0));

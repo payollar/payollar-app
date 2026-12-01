@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/prisma";
 import { getAuthUserId } from "@/lib/getAuthUserId";
+import { creatorProfilePath } from "@/lib/creator-profile-url";
 import { revalidatePath } from "next/cache";
 import { NOTIFICATION_TYPES, notifyUser } from "@/lib/notifications";
 import { sendApplicationAcceptedEmail } from "@/lib/email";
@@ -589,8 +590,8 @@ export async function getCreatorApplicationProfile() {
       ready: hasBuiltProfile,
       verified: user.verificationStatus === "VERIFIED",
       specialty: user.specialty || null,
-      profilePath: user.specialty
-        ? `/talents/${encodeURIComponent(user.specialty)}/${user.id}`
+      profilePath: user.username || user.specialty
+        ? creatorProfilePath(user)
         : `/creator/profile`,
       defaults: {
         name: user.name?.trim() || "",

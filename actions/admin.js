@@ -664,7 +664,6 @@ export async function getAllUsers(options = {}) {
           experience: true,
           description: true,
           portfolioUrls: true,
-          credits: true,
           mediaAgency: {
             select: {
               id: true,
@@ -1263,6 +1262,58 @@ const disputeUserSelect = {
   imageUrl: true,
   specialty: true,
 };
+
+/**
+ * Lists every campaign with the account that created it, for admin monitoring.
+ */
+export async function getAdminCampaigns() {
+  const isAdmin = await verifyAdmin();
+  if (!isAdmin) throw new Error("Unauthorized");
+
+  try {
+    const campaigns = await db.campaign.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 300,
+      select: {
+        id: true,
+        title: true,
+        brand: true,
+        category: true,
+        status: true,
+        budgetMin: true,
+        budgetMax: true,
+        location: true,
+        deadline: true,
+        createdAt: true,
+        client: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            imageUrl: true,
+            role: true,
+            mediaAgency: { select: { agencyName: true } },
+          },
+        },
+        applications: { select: { status: true } },
+      },
+    });
+
+    return {
+      campaigns: campaigns.map(({ applications, ...campaign }) => ({
+        ...campaign,
+        applicationCounts: {
+          total: applications.length,
+          pending: applications.filter((a) => a.status === "PENDING").length,
+          accepted: applications.filter((a) => a.status === "ACCEPTED").length,
+        },
+      })),
+    };
+  } catch (error) {
+    console.error("Failed to fetch admin campaigns:", error);
+    throw new Error("Failed to fetch campaigns");
+  }
+}
 
 /**
  * Lists disputes for admin review

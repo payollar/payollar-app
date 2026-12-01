@@ -457,7 +457,7 @@ export default function ContactSupportPage() {
                 </a>
 
                 <a
-                  href="tel:+233558207902"
+                  href="tel:+233243442223"
                   className="group flex items-start gap-3"
                 >
                   <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-slate-700 shadow-sm">
@@ -465,7 +465,7 @@ export default function ContactSupportPage() {
                   </span>
                   <span>
                     <span className="block text-sm font-semibold text-slate-950 group-hover:underline">
-                      +233 (55) 820-7902
+                      0243442223
                     </span>
                     <span className="mt-0.5 block text-sm text-slate-500">
                       Weekdays, business hours

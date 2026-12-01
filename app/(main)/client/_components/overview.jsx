@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { creatorProfilePath } from "@/lib/creator-profile-url";
 import { format, formatDistanceToNow } from "date-fns";
 import { BorderBeam } from "border-beam";
 import { campaignCategoryLabel } from "@/lib/campaign-categories";
@@ -367,7 +368,7 @@ export function ClientOverview({ stats, recentAppointments = [], appointments = 
                   <p className="mt-2 truncate text-sm font-semibold text-slate-950">{creator.name || "Talent"}</p>
                   <p className="truncate text-xs text-slate-400">{creator.specialty || "Creator"}</p>
                   <Link
-                    href={`/talents/${encodeURIComponent(creator.specialty || "all")}/${creator.id}`}
+                    href={creatorProfilePath(creator)}
                     className="mt-3 inline-flex h-8 w-full items-center justify-center rounded-full bg-slate-950 text-xs font-semibold text-white hover:bg-slate-800"
                   >
                     View profile

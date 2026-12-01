@@ -44,6 +44,15 @@ import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { SocialGlyph, SocialLinks } from "@/components/social-links";
 import {
+  checkCreatorUsername,
+  ensureCreatorUsername,
+  saveCreatorUsername,
+} from "@/actions/creator-username";
+import {
+  creatorProfileUrl,
+  validateCreatorUsername,
+} from "@/lib/creator-profile-url";
+import {
   CREATOR_SOCIAL_PLATFORMS,
   buildSocialUrlsFromHandles,
   normalizeSocialHandle,
@@ -106,6 +115,10 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
 
   const [fullName, setFullName] = useState(user?.name || "");
   const [professionalTitle, setProfessionalTitle] = useState(user?.specialty || "");
+  // username = what is typed; savedUsername = what is live at payollar.com/{username}
+  const [username, setUsername] = useState(user?.username || "");
+  const [savedUsername, setSavedUsername] = useState(user?.username || null);
+  const [usernameMessage, setUsernameMessage] = useState(null);
   const [bio, setBio] = useState(user?.description || "");
   const [profileImage, setProfileImage] = useState(user?.imageUrl || null);
   const initialSocial = useMemo(
@@ -138,10 +151,52 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
 
   useEffect(() => {
     if (user?.id && typeof window !== "undefined") {
-      const url = `${window.location.origin}/talents/${encodeURIComponent(user.specialty || "all")}/${user.id}`;
-      setPublicProfileUrl(url);
+      setPublicProfileUrl(
+        creatorProfileUrl(window.location.origin, {
+          id: user.id,
+          specialty: user.specialty,
+          username: savedUsername,
+        })
+      );
     }
-  }, [user?.id, user?.specialty]);
+  }, [user?.id, user?.specialty, savedUsername]);
+
+  // Existing creators get a username from their name the first time they open this page.
+  useEffect(() => {
+    if (savedUsername) return;
+    ensureCreatorUsername()
+      .then((res) => {
+        if (res?.username) {
+          setSavedUsername(res.username);
+          setUsername(res.username);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // Live availability check while typing a new username.
+  useEffect(() => {
+    if (!username || username === savedUsername) {
+      setUsernameMessage(null);
+      return;
+    }
+    const check = validateCreatorUsername(username);
+    if (!check.ok) {
+      setUsernameMessage({ type: "error", text: check.error });
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const res = await checkCreatorUsername(username).catch(() => null);
+      if (!res) return;
+      setUsernameMessage(
+        res.available
+          ? { type: "ok", text: "Available" }
+          : { type: "error", text: res.error }
+      );
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [username, savedUsername]);
 
   useEffect(() => {
     const fetchSkills = async () => {
@@ -314,7 +369,7 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
   };
 
   const shareOnSocial = (platform) => {
-    const shareText = `Check out ${fullName || "my"} profile on PAYOLA!`;
+    const shareText = `Check out ${fullName || "my"} profile on Payollar!`;
     const encodedUrl = encodeURIComponent(publicProfileUrl);
     const encodedText = encodeURIComponent(shareText);
     const urls = {
@@ -354,6 +409,21 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
     }
     setIsSaving(true);
     try {
+      const nextUsername = username.trim().toLowerCase();
+      if (!nextUsername) {
+        toast.error("Choose a username for your public link");
+        return;
+      }
+      if (nextUsername !== savedUsername) {
+        const usernameResult = await saveCreatorUsername(nextUsername);
+        if (!usernameResult?.success) {
+          toast.error(usernameResult?.error || "Could not save your link");
+          return;
+        }
+        setSavedUsername(usernameResult.username);
+        setUsername(usernameResult.username);
+      }
+
       const formData = new FormData();
       formData.append("name", fullName.trim());
       formData.append("specialty", professionalTitle.trim());
@@ -634,6 +704,39 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                       className={fieldClass}
                       placeholder="e.g., Content Creator, Musician, Actor"
                     />
+                  </div>
+
+                  <div className="mt-3 space-y-1">
+                    <Label htmlFor="username" className="text-xs font-medium text-slate-500">
+                      Public link
+                    </Label>
+                    <div className="flex items-center gap-1 rounded-xl bg-[#f3f4f6] px-3 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#0055ff]/25">
+                      <span className="shrink-0 text-sm text-slate-400">payollar.com/</span>
+                      <input
+                        id="username"
+                        value={username}
+                        onChange={(e) =>
+                          setUsername(e.target.value.toLowerCase().replace(/\s+/g, ""))
+                        }
+                        maxLength={30}
+                        placeholder="yourname"
+                        className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-slate-950 outline-none placeholder:text-slate-400"
+                      />
+                    </div>
+                    {usernameMessage ? (
+                      <p
+                        className={cn(
+                          "text-[11px]",
+                          usernameMessage.type === "ok" ? "text-emerald-600" : "text-rose-600"
+                        )}
+                      >
+                        {usernameMessage.text}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-slate-400">
+                        3–30 letters, numbers or underscores
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-3 space-y-1">

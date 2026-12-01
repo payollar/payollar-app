@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { creatorProfilePath } from "@/lib/creator-profile-url";
 import { Briefcase, Calendar, ArrowRight, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ function formatServiceRate(service) {
 }
 
 function talentProfileHref(creator) {
+  if (creator?.username) return creatorProfilePath(creator);
   const raw = String(creator?.specialty ?? "").trim();
   const segment = raw ? encodeURIComponent(raw) : "talent";
   return `/talents/${segment}/${creator.id}`;

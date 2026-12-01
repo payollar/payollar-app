@@ -18,6 +18,7 @@ import {
 const publicNavItems = [
   { href: "/", label: "Home" },
   { href: "/campaigns", label: "Campaigns" },
+  { href: "/events", label: "Events" },
   { href: "/talents", label: "Find Talents" },
   { href: "/services", label: "Services" },
   { href: "/chat", label: "Payollar AI" },
