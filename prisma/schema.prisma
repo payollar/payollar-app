@@ -27,6 +27,8 @@ model User {
 
   // Client-specific fields
   credits Int @default(2) // Accumulated credit balance
+  companyName  String? // Brand or company name shown on client activity
+  companyAbout String? @db.Text // Short about-us text for clients
 
   // Creator-specific fields
   specialty          String? // e.g., Musician, Actor, Influencer

@@ -54,17 +54,23 @@ export function ClientProfile({ user }) {
 
   const [fullName, setFullName] = useState(user?.name || "");
   const [profileImage, setProfileImage] = useState(user?.imageUrl || null);
+  const [companyName, setCompanyName] = useState(user?.companyName || "");
+  const [companyAbout, setCompanyAbout] = useState(user?.companyAbout || "");
   const [isSaving, setIsSaving] = useState(false);
 
   const initialName = user?.name || "";
   const initialImage = user?.imageUrl || null;
+  const initialCompany = user?.companyName || "";
+  const initialAbout = user?.companyAbout || "";
 
   const isDirty = useMemo(() => {
     return (
       fullName.trim() !== initialName.trim() ||
+      companyName.trim() !== initialCompany.trim() ||
+      companyAbout.trim() !== initialAbout.trim() ||
       (profileImage || null) !== (initialImage || null)
     );
-  }, [fullName, profileImage, initialName, initialImage]);
+  }, [fullName, profileImage, companyName, companyAbout, initialName, initialImage, initialCompany, initialAbout]);
 
   const canSave = Boolean(fullName.trim()) && isDirty;
 
@@ -78,6 +84,8 @@ export function ClientProfile({ user }) {
     try {
       const formData = new FormData();
       formData.append("name", fullName.trim());
+      formData.append("companyName", companyName.trim());
+      formData.append("companyAbout", companyAbout.trim());
       if (profileImage) {
         formData.append("imageUrl", profileImage);
       }
@@ -293,6 +301,34 @@ export function ClientProfile({ user }) {
                 )}
               />
             </Field>
+
+            <div className="space-y-5 border-t border-slate-100 pt-5">
+              <div>
+                <p className="text-sm font-semibold text-slate-950">Company</p>
+                <p className="mt-1 text-xs text-slate-500">Optional, but it helps partners and creators know who they are working with.</p>
+              </div>
+              <Field id="companyName" label="Company or brand name" hint="Up to 120 characters.">
+                <Input
+                  id="companyName"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  className={fieldClass}
+                  placeholder="e.g. Kente Coffee Co."
+                  maxLength={120}
+                />
+              </Field>
+              <Field id="companyAbout" label="About" hint={`${companyAbout.length} / 1000`}>
+                <textarea
+                  id="companyAbout"
+                  value={companyAbout}
+                  onChange={(e) => setCompanyAbout(e.target.value)}
+                  rows={4}
+                  maxLength={1000}
+                  placeholder="What your company does and what you usually look for."
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-950 outline-none placeholder:text-slate-400 focus:border-[#0055ff] focus:ring-2 focus:ring-[#0055ff]/20"
+                />
+              </Field>
+            </div>
 
             {isDirty ? (
               <p className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">

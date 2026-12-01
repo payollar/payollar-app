@@ -249,6 +249,18 @@ export async function updateClientProfile(formData) {
       throw new Error("Name is required");
     }
 
+    // Company fields are optional. Only touched when the form sends them.
+    const companyNameInput = formData.get("companyName");
+    const companyAboutInput = formData.get("companyAbout");
+    const companyFields = {
+      ...(companyNameInput != null
+        ? { companyName: String(companyNameInput).trim().slice(0, 120) || null }
+        : {}),
+      ...(companyAboutInput != null
+        ? { companyAbout: String(companyAboutInput).trim().slice(0, 1000) || null }
+        : {}),
+    };
+
     // Update the client profile
     const updatedClient = await db.user.update({
       where: {
@@ -257,6 +269,7 @@ export async function updateClientProfile(formData) {
       data: {
         name: name.trim(),
         imageUrl: imageUrl || client.imageUrl, // Keep existing if not provided
+        ...companyFields,
       },
     });
 

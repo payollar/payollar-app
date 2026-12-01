@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   Calendar,
   CheckCircle2,
+  Circle,
   Megaphone,
   MessageCircle,
   Plus,
@@ -135,7 +136,43 @@ function initials(name) {
   );
 }
 
-export function ClientOverview({ stats, recentAppointments = [], appointments = [], campaigns = [], chats = [] }) {
+function ProfileSetupCard({ setup }) {
+  if (!setup || setup.complete) return null;
+  return (
+    <section className="mb-4 rounded-[24px] border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-slate-950">Set up your profile</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {setup.done} of {setup.total} done · takes about a minute
+          </p>
+        </div>
+        <Link href="/client/settings" className="inline-flex h-9 items-center rounded-full bg-slate-950 px-4 text-xs font-semibold text-white hover:bg-slate-800">
+          Finish setup
+        </Link>
+      </div>
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
+        <div className="h-full rounded-full bg-slate-950 transition-all" style={{ width: `${setup.percent}%` }} />
+      </div>
+      <ul className="mt-4 grid gap-1.5 sm:grid-cols-2">
+        {setup.steps.map((step) => (
+          <li key={step.id}>
+            <Link href={step.href} className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-slate-50">
+              {step.done ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <Circle className="h-4 w-4 shrink-0 text-slate-300" />
+              )}
+              <span className={step.done ? "text-slate-400" : "font-medium text-slate-800"}>{step.label}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function ClientOverview({ stats, recentAppointments = [], appointments = [], campaigns = [], chats = [], setup = null }) {
   const firstName = (stats?.companyName || "there").trim().split(" ")[0] || "there";
   const activeCampaigns = campaigns.filter((campaign) => campaign.status === "ACTIVE");
   const applications = campaigns.flatMap((campaign) => campaign.applications || []);
@@ -178,6 +215,8 @@ export function ClientOverview({ stats, recentAppointments = [], appointments = 
           Post a campaign
         </Link>
       </div>
+
+      <ProfileSetupCard setup={setup} />
 
       <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <MetalCard className="h-full" theme="dark" strength={0.95} duration={9} rim={2.5}>

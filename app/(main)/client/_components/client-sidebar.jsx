@@ -38,6 +38,7 @@ import { signOut } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { BorderBeam } from "border-beam";
 import { MetalFx } from "metal-fx";
+import { SidebarGroupMenu } from "@/components/sidebar-group-menu";
 import {
   formatUnreadBadge,
   useUnreadMessages,
@@ -51,6 +52,10 @@ function isBookingsPath(pathname) {
   return (
     pathname === "/client/bookings" || pathname?.startsWith("/client/bookings/")
   );
+}
+
+function isPathActive(pathname, href) {
+  return pathname === href || (href !== "/client" && pathname?.startsWith(href));
 }
 
 function isReportsPath(pathname) {
@@ -70,8 +75,14 @@ const menuItems = [
   },
   { title: "Messages", icon: MessageCircle, href: "/messages" },
   { title: "Disputes", icon: Scale, href: "/client/disputes" },
-  { title: "Campaigns", icon: BarChart3, href: "/client/campaigns" },
-  { title: "Events", icon: CalendarDays, href: "/client/events" },
+  {
+    title: "Campaigns & Events",
+    icon: Megaphone,
+    children: [
+      { title: "Campaigns", icon: BarChart3, href: "/client/campaigns" },
+      { title: "Events", icon: CalendarDays, href: "/client/events" },
+    ],
+  },
   { title: "Product logistics", icon: Package, href: "/client/logistics" },
   {
     title: "Reports",
@@ -145,6 +156,20 @@ export function ClientSidebar() {
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
               {menuItems.map((item) => {
+                if (item.children) {
+                  return (
+                    <SidebarGroupMenu
+                      key={item.title}
+                      title={item.title}
+                      icon={item.icon}
+                      items={item.children.map((child) => ({
+                        ...child,
+                        isActive: isPathActive(pathname, child.href),
+                      }))}
+                    />
+                  );
+                }
+
                 const isOrders = item.key === "orders";
                 const isReports = item.key === "reports";
                 const isActive =

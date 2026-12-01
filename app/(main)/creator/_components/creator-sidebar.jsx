@@ -22,6 +22,7 @@ import {
   Trophy,
   Scale,
   CalendarDays,
+  Megaphone,
 } from "lucide-react";
 import {
   Sidebar,
@@ -39,6 +40,7 @@ import {
 import { signOut } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { SidebarWelcomeCreditsPromo } from "./welcome-credits-card";
+import { SidebarGroupMenu } from "@/components/sidebar-group-menu";
 import {
   formatUnreadBadge,
   useUnreadMessages,
@@ -75,14 +77,12 @@ const menuItems = [
     href: "/creator/bookings",
   },
   {
-    title: "Campaigns",
-    icon: FileText,
-    href: "/creator/applications",
-  },
-  {
-    title: "Events",
-    icon: CalendarDays,
-    href: "/creator/events",
+    title: "Campaigns & Events",
+    icon: Megaphone,
+    children: [
+      { title: "Campaigns", icon: FileText, href: "/creator/applications" },
+      { title: "Events", icon: CalendarDays, href: "/creator/events" },
+    ],
   },
   {
     title: "Product logistics",
@@ -186,6 +186,22 @@ export function CreatorSidebar() {
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
               {menuItems.map((item) => {
+                if (item.children) {
+                  return (
+                    <SidebarGroupMenu
+                      key={item.title}
+                      title={item.title}
+                      icon={item.icon}
+                      items={item.children.map((child) => ({
+                        ...child,
+                        isActive:
+                          pathname === child.href ||
+                          pathname?.startsWith(child.href),
+                      }))}
+                    />
+                  );
+                }
+
                 const isActive = pathname === item.href || 
                   (item.href !== "/creator" && pathname?.startsWith(item.href));
                 const isMessages = item.href === "/messages";
