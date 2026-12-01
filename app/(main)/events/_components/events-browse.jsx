@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils";
 
 const ALL = "All";
 
+/** Marketplace stat tiles are hidden for now. Flip to true to show them again. */
+const SHOW_MARKETPLACE_STATS = false;
+
 const SORTS = [
   { id: "soonest", label: "Soonest first" },
   { id: "raised", label: "Most cash raised" },
@@ -213,7 +216,7 @@ export function EventsBrowse({
         </div>
       </div>
 
-      {stats.count > 0 ? (
+      {SHOW_MARKETPLACE_STATS && stats.count > 0 ? (
         <div className="mt-6 grid gap-3 sm:grid-cols-3">
           <StatTile icon={Ticket} label="Live events" value={stats.count} />
           <StatTile icon={Wallet} label="Cash raised so far" value={formatGhs(stats.cash)} />
