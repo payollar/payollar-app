@@ -1,4 +1,6 @@
 import { DashboardShell } from "@/components/dashboard-shell";
+import { getCurrentUser } from "@/actions/onboarding";
+import { getClientSetupChecklist } from "@/lib/client-setup";
 import { ClientSidebar } from "./_components/client-sidebar";
 
 export const metadata = {
@@ -6,9 +8,12 @@ export const metadata = {
   description: "Manage campaigns, bookings, and your talent relationships",
 };
 
-export default function ClientDashboardLayout({ children }) {
+export default async function ClientDashboardLayout({ children }) {
+  const user = await getCurrentUser().catch(() => null);
+  const setup = user?.role === "CLIENT" ? getClientSetupChecklist(user) : null;
+
   return (
-    <DashboardShell sidebar={<ClientSidebar />} panelAttr="data-client-dashboard-nav">
+    <DashboardShell sidebar={<ClientSidebar setup={setup} />} panelAttr="data-client-dashboard-nav">
       {children}
     </DashboardShell>
   );

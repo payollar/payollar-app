@@ -252,16 +252,25 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
   const totalChecks = Object.keys(checks).length;
   const doneCount = Object.values(checks).filter(Boolean).length;
 
+  // Drafts are only possible for new events and for events that are still drafts.
+  const canSaveDraft = !isEdit || initialEvent.status === "DRAFT";
+  const isDraft = isEdit && initialEvent.status === "DRAFT";
+
   const onSubmit = (event) => {
     event.preventDefault();
+    save("submit");
+  };
+
+  const save = (intent) => {
     if (!ready) {
-      toast.error("Complete the checklist before submitting");
+      toast.error(intent === "draft" ? "Complete the checklist to save your draft" : "Complete the checklist before submitting");
       return;
     }
 
     const data = new FormData();
     Object.entries(form).forEach(([key, value]) => data.append(key, value));
     data.append("targetAudience", JSON.stringify(audience));
+    data.append("intent", intent);
     data.append(
       "packages",
       JSON.stringify(
@@ -276,14 +285,19 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
       try {
         if (isEdit) {
           const result = await updateEvent(initialEvent.id, data);
-          toast.success(
-            result.needsReview
-              ? "Saved. Changes to the date, place, category or packages were sent for review."
-              : "Changes saved"
-          );
+          if (intent === "draft") toast.success("Draft saved. Only you can see it.");
+          else if (isDraft && result.needsReview) toast.success("Submitted for review. We'll let you know once it's live.");
+          else
+            toast.success(
+              result.needsReview
+                ? "Saved. Changes to the date, place, category or packages were sent for review."
+                : "Changes saved"
+            );
         } else {
           await createEvent(data);
-          toast.success("Event submitted for review. We'll let you know once it's live.");
+          toast.success(
+            intent === "draft" ? "Draft saved. Only you can see it." : "Event submitted for review. We'll let you know once it's live."
+          );
         }
         router.push(`${basePath}/manage`);
       } catch (error) {
@@ -310,8 +324,26 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
       className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-      {isEdit ? "Save changes" : "Submit for review"}
+      {isEdit && !isDraft ? "Save changes" : "Submit for review"}
     </button>
+  );
+
+  const draftButton = canSaveDraft ? (
+    <button
+      type="button"
+      onClick={() => save("draft")}
+      disabled={isPending || !ready}
+      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-6 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      Save draft
+    </button>
+  ) : null;
+
+  const actionButtons = (
+    <div className="flex flex-col gap-2">
+      {draftButton}
+      {submitButton}
+    </div>
   );
 
   return (
@@ -327,9 +359,11 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
           {isEdit ? "Edit event" : "Host an event"}
         </h1>
         <p className="mt-2 text-sm text-slate-500">
-          {isEdit
-            ? "Title, description and cover changes go live straight away. Changing the date, place, category or packages on a live event sends it back for review."
-            : "Tell sponsors what you're organizing and what they can back. Payollar reviews every event before it goes live."}
+          {isDraft
+            ? "This is a draft. Only you can see it until you submit it for review."
+            : isEdit
+              ? "Title, description and cover changes go live straight away. Changing the date, place, category or packages on a live event sends it back for review."
+              : "Tell sponsors what you're organizing and what they can back. Save a draft once the checklist is complete, or submit it and Payollar reviews it before it goes live."}
         </p>
       </div>
 
@@ -532,7 +566,7 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
             </fieldset>
           </section>
 
-          <div className="lg:hidden">{submitButton}</div>
+          <div className="lg:hidden">{actionButtons}</div>
         </div>
 
         <aside className="space-y-5 lg:sticky lg:top-6">
@@ -605,7 +639,7 @@ export function EventForm({ basePath = "/client/events", initialEvent = null }) 
               <ChecklistItem done={checks.description}>Description (20+ characters)</ChecklistItem>
               <ChecklistItem done={checks.packages}>Every package has a name and an offer</ChecklistItem>
             </ul>
-            <div className="mt-5 hidden lg:block">{submitButton}</div>
+            <div className="mt-5 hidden lg:block">{actionButtons}</div>
             <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
               After you submit, Payollar reviews the event. You&apos;ll be notified when it&apos;s live or if anything needs changing.
             </p>

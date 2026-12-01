@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/sidebar";
 import { signOut } from "@/lib/auth-client";
 import { toast } from "sonner";
+import { SidebarProfileSetup } from "./sidebar-profile-setup";
 import { BorderBeam } from "border-beam";
 import { MetalFx } from "metal-fx";
 import { SidebarGroupMenu } from "@/components/sidebar-group-menu";
@@ -95,7 +96,7 @@ const menuItems = [
   { title: "Settings", icon: Settings, href: "/client/settings" },
 ];
 
-export function ClientSidebar() {
+export function ClientSidebar({ setup = null }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const unreadMessages = useUnreadMessages();
@@ -224,6 +225,9 @@ export function ClientSidebar() {
       </SidebarContent>
       <SidebarFooter className="shrink-0 gap-2 border-t border-white/5 p-2.5 text-white">
         <div className="group-data-[collapsible=icon]:hidden">
+          {setup && !setup.complete ? (
+            <SidebarProfileSetup setup={setup} />
+          ) : (
           <BorderBeam
             size="sm"
             theme="dark"
@@ -258,6 +262,7 @@ export function ClientSidebar() {
               </div>
             </div>
           </BorderBeam>
+          )}
         </div>
         <SidebarMenu className="gap-0.5">
           <SidebarMenuItem>

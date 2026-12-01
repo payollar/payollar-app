@@ -48,6 +48,7 @@ export function MediaConfirmTotal({
   impressions = 0,
   impressionsDemo = false,
   label = "Total (est.)",
+  note = "VAT + NHIL/GETFund included",
 }) {
   const impressionsLabel = formatCompactCount(impressions);
 
@@ -69,7 +70,7 @@ export function MediaConfirmTotal({
         ) : (
           <div>
             <p className="text-[11px] font-medium uppercase tracking-wider text-white/55">{label}</p>
-            <p className="mt-1 text-xs text-white/45">VAT + NHIL/GETFund included</p>
+            <p className="mt-1 text-xs text-white/45">{note}</p>
           </div>
         )}
         <div className="text-right">
@@ -80,7 +81,7 @@ export function MediaConfirmTotal({
             ₵{Math.round(amount || 0).toLocaleString()}
           </p>
           {impressionsLabel ? (
-            <p className="mt-0.5 text-xs text-white/45">VAT + NHIL/GETFund included</p>
+            <p className="mt-0.5 text-xs text-white/45">{note}</p>
           ) : null}
         </div>
       </div>

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { UploadButton } from "@uploadthing/react";
@@ -15,6 +15,7 @@ import {
   canSubmitEventReport,
   formatGhs,
 } from "@/lib/events";
+import { buildMediaCheckoutFees } from "@/lib/media-fees";
 import { cn } from "@/lib/utils";
 
 const inputClass =
@@ -76,6 +77,7 @@ function SectionTitle({ children, hint }) {
 
 export function EventOrderView({ order, basePath }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [busy, setBusy] = useState(null);
 
@@ -98,13 +100,43 @@ export function EventOrderView({ order, basePath }) {
     });
   };
 
+  // Orders paid directly before escrow existed still use the old sent/confirmed steps.
+  const legacyDirect = hasCash && Boolean(order.cashSentAt) && !order.paidAt;
   const paymentState = !hasCash
     ? null
-    : order.cashReceivedAt
-      ? "received"
-      : order.cashSentAt
-        ? "sent"
-        : "due";
+    : order.releasedAt
+      ? "released"
+      : order.paidAt
+        ? "held"
+        : order.cashReceivedAt
+          ? "received"
+          : order.cashSentAt
+            ? "sent"
+            : "due";
+  const fees = hasCash ? buildMediaCheckoutFees(order.cashAmount) : null;
+
+  useEffect(() => {
+    const notice = searchParams.get("payment");
+    if (notice === "success") toast.success("Payment received. Payollar holds it until the order is complete.");
+    if (notice === "mismatch") toast.error("The amount paid did not match this order. Contact Payollar support.");
+    if (notice === "failed") toast.error("The payment did not go through. Please try again.");
+  }, [searchParams]);
+
+  const payThroughPayollar = () =>
+    run(
+      "pay",
+      async () => {
+        const res = await fetch("/api/paystack/initialize-event-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ partnershipId: order.id }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.authorizationUrl) throw new Error(data.error || "Could not start the payment");
+        window.location.href = data.authorizationUrl;
+      },
+      "Opening secure payment"
+    );
 
   const ownDeliverables = deliverables.filter((item) => item.party === side);
   const theirDeliverables = deliverables.filter((item) => item.party !== side);
@@ -164,7 +196,7 @@ export function EventOrderView({ order, basePath }) {
         <div className="space-y-6">
           {/* Payment */}
           <section className={cardClass}>
-            <SectionTitle hint="Paid directly between the parties">Payment</SectionTitle>
+            <SectionTitle hint={legacyDirect ? "Paid directly between the parties" : "Held by Payollar until the order is complete"}>Payment</SectionTitle>
             {!hasCash ? (
               <p className="mt-3 text-sm text-slate-500">No cash is due on this order. Only in-kind items are involved.</p>
             ) : (
@@ -174,13 +206,17 @@ export function EventOrderView({ order, basePath }) {
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Cash due</p>
                     <p className="mt-0.5 text-xl font-semibold tabular-nums text-slate-950">{formatGhs(order.cashAmount)}</p>
                   </div>
-                  <Pill
+                    <Pill
                     meta={
-                      paymentState === "received"
-                        ? { label: "Received", className: "border-emerald-200 bg-emerald-50 text-emerald-700" }
-                        : paymentState === "sent"
-                          ? { label: "Sent, awaiting confirmation", className: "border-sky-200 bg-sky-50 text-sky-700" }
-                          : { label: "Awaiting payment", className: "border-amber-200 bg-amber-50 text-amber-700" }
+                      paymentState === "released"
+                        ? { label: "Paid out to organizer", className: "border-emerald-200 bg-emerald-50 text-emerald-700" }
+                        : paymentState === "held"
+                          ? { label: "Held by Payollar", className: "border-sky-200 bg-sky-50 text-sky-700" }
+                          : paymentState === "received"
+                            ? { label: "Received", className: "border-emerald-200 bg-emerald-50 text-emerald-700" }
+                            : paymentState === "sent"
+                              ? { label: "Sent, awaiting confirmation", className: "border-sky-200 bg-sky-50 text-sky-700" }
+                              : { label: "Awaiting payment", className: "border-amber-200 bg-amber-50 text-amber-700" }
                     }
                   />
                 </div>
@@ -196,14 +232,37 @@ export function EventOrderView({ order, basePath }) {
                   <p className="text-xs text-slate-600">Confirmed received {format(new Date(order.cashReceivedAt), "MMM d, p")}</p>
                 ) : null}
 
-                {!isOrganizer && !order.cashSentAt && order.status === "AGREED" ? (
-                  <PaymentForm
-                    busy={busy === "pay"}
-                    disabled={isPending}
-                    onSubmit={(formData) =>
-                      run("pay", () => recordEventPayment(order.id, "SENT", formData), "Payment marked as sent")
-                    }
-                  />
+                {order.paidAt && !order.releasedAt ? (
+                  <div className="rounded-2xl bg-sky-50 p-4 text-sm text-sky-950">
+                    <p className="font-semibold">Held by Payollar</p>
+                    <p className="mt-1 text-xs text-sky-900">
+                      Received {format(new Date(order.paidAt), "MMM d, p")}. Payollar pays {isOrganizer ? "you" : "the organizer"} once every deliverable is confirmed and the report is approved.
+                    </p>
+                  </div>
+                ) : null}
+
+                {order.releasedAt ? (
+                  <p className="text-xs text-slate-600">
+                    Paid out {format(new Date(order.releasedAt), "MMM d, p")}
+                    {order.releaseReference ? <> · Reference: <span className="font-mono">{order.releaseReference}</span></> : null}
+                  </p>
+                ) : null}
+
+                {!isOrganizer && !order.paidAt && !legacyDirect && order.status === "AGREED" && fees ? (
+                  <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4">
+                    <div className="text-xs text-slate-500">
+                      <p>Cash {formatGhs(fees.agreedTotal)} + platform fee {formatGhs(fees.platformFee)} + card processing {formatGhs(fees.processingFee)}</p>
+                      <p className="mt-1">Payollar holds the cash and pays {counterpart?.name} once the order is complete.</p>
+                    </div>
+                    <button type="button" disabled={isPending} onClick={payThroughPayollar} className={cn(primaryButton, "self-start")}>
+                      {busy === "pay" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                      Pay {formatGhs(fees.charge)} through Payollar
+                    </button>
+                  </div>
+                ) : null}
+
+                {isOrganizer && !order.paidAt && !legacyDirect && order.status === "AGREED" ? (
+                  <p className="text-xs text-slate-500">Waiting for {counterpart?.name} to pay through Payollar.</p>
                 ) : null}
 
                 {isOrganizer && order.cashSentAt && !order.cashReceivedAt && order.status === "AGREED" ? (
@@ -221,9 +280,6 @@ export function EventOrderView({ order, basePath }) {
                   </div>
                 ) : null}
 
-                {isOrganizer && !order.cashSentAt ? (
-                  <p className="text-xs text-slate-500">Waiting for {counterpart?.name} to send payment and mark it as sent.</p>
-                ) : null}
               </div>
             )}
           </section>
@@ -336,31 +392,6 @@ export function EventOrderView({ order, basePath }) {
         </aside>
       </div>
     </div>
-  );
-}
-
-function PaymentForm({ onSubmit, busy, disabled }) {
-  const [reference, setReference] = useState("");
-  const [note, setNote] = useState("");
-  const submit = (event) => {
-    event.preventDefault();
-    const formData = new FormData();
-    formData.append("cashReference", reference);
-    formData.append("cashNote", note);
-    onSubmit(formData);
-  };
-  return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 p-4">
-      <p className="text-sm text-slate-600">Send the cash directly to the organizer, then mark it as sent here.</p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <input className={inputClass} placeholder="Transfer reference (optional)" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} />
-        <input className={inputClass} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
-      </div>
-      <button type="submit" disabled={disabled || busy} className={primaryButton}>
-        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-        I&apos;ve sent the payment
-      </button>
-    </form>
   );
 }
 

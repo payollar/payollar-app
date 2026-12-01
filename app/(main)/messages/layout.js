@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/actions/onboarding";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { ClientSidebar } from "../client/_components/client-sidebar";
+import { getClientSetupChecklist } from "@/lib/client-setup";
 import { CreatorSidebar } from "../creator/_components/creator-sidebar";
 import { MediaAgencySidebar } from "../media-agency/_components/media-agency-sidebar";
 
@@ -16,7 +17,7 @@ export default async function MessagesLayout({ children }) {
 
   const sidebar =
     user.role === "CLIENT" ? (
-      <ClientSidebar />
+      <ClientSidebar setup={getClientSetupChecklist(user)} />
     ) : user.role === "MEDIA_AGENCY" ? (
       <MediaAgencySidebar />
     ) : (

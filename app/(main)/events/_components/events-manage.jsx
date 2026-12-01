@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { ArrowRight, BellRing, CalendarDays, Clock, PencilLine, Plus } from "lucide-react";
-import { respondToEventProposal } from "@/actions/events";
+import { ArrowRight, BellRing, CalendarDays, Clock, PencilLine, Plus, Trash2 } from "lucide-react";
+import { deleteEvent, respondToEventProposal } from "@/actions/events";
 import {
   EVENT_STATUS_META,
   OPEN_PROPOSAL_STATUSES,
@@ -197,6 +197,22 @@ export function EventsManage({ workspace, viewer, basePath = "/client/events" })
         router.refresh();
       } catch (error) {
         toast.error(error.message || "Something went wrong");
+      } finally {
+        setBusyId(null);
+      }
+    });
+  };
+
+  const removeEvent = (event) => {
+    if (!window.confirm(`Delete "${event.title}"? This can't be undone.`)) return;
+    setBusyId(event.id);
+    startTransition(async () => {
+      try {
+        await deleteEvent(event.id);
+        toast.success("Event deleted");
+        router.refresh();
+      } catch (error) {
+        toast.error(error.message || "Could not delete the event");
       } finally {
         setBusyId(null);
       }
@@ -400,6 +416,12 @@ export function EventsManage({ workspace, viewer, basePath = "/client/events" })
                     </p>
                   ) : null}
 
+                  {event.status === "DRAFT" ? (
+                    <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+                      Only you can see this draft. Open Edit to finish it and submit it for review.
+                    </p>
+                  ) : null}
+
                   {event.status === "REJECTED" && event.rejectionReason ? (
                     <p className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-800">Needs changes: {event.rejectionReason}</p>
                   ) : null}
@@ -436,6 +458,17 @@ export function EventsManage({ workspace, viewer, basePath = "/client/events" })
                       <Link href={eventPath(event.slug)} className="inline-flex h-9 items-center rounded-full border border-slate-200 px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50">
                         View public page
                       </Link>
+                    ) : null}
+                    {event.partnerCount === 0 && event.openProposalCount === 0 ? (
+                      <button
+                        type="button"
+                        disabled={busy && busyId === event.id}
+                        onClick={() => removeEvent(event)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-60"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </button>
                     ) : null}
                   </div>
                 </article>

@@ -135,6 +135,164 @@ function EventCard({ event, basePath }) {
   );
 }
 
+/** Fallback photos from /public, used when events have no cover yet. */
+const HERO_PHOTOS = {
+  music: "/dj.jpeg",
+  fashion: "/fashionshow.jpg",
+  sports: "/sports.jpg",
+  festival: "/hannah-reding-VGwE8shmye8-unsplash.jpg",
+  culture: "/dancers.png",
+  auto: "/carshow.JPG",
+};
+
+const CATEGORY_PHOTO = {
+  "Music & nightlife": HERO_PHOTOS.music,
+  "Fashion & beauty": HERO_PHOTOS.fashion,
+  Sports: HERO_PHOTOS.sports,
+  Festival: HERO_PHOTOS.festival,
+  "Film & media": HERO_PHOTOS.culture,
+};
+
+const FALLBACK_ORDER = [HERO_PHOTOS.music, HERO_PHOTOS.fashion, HERO_PHOTOS.sports, HERO_PHOTOS.festival, HERO_PHOTOS.culture, HERO_PHOTOS.auto];
+
+/** Tilt and lift per position, outermost cards sit lowest and tilt most. */
+const FAN_POSE = [
+  { rotate: -9, lift: 28 },
+  { rotate: -4.5, lift: 10 },
+  { rotate: 0, lift: 0 },
+  { rotate: 4.5, lift: 10 },
+  { rotate: 9, lift: 28 },
+];
+
+/** Five cards always: real covers first, then category photos, then the fallback set. */
+function buildHeroCards(events) {
+  const cards = events.slice(0, 5).map((event) => ({
+    key: event.id,
+    src: event.imageUrl || CATEGORY_PHOTO[event.category] || null,
+    label: event.title,
+    category: event.category,
+  }));
+  let fallbackIndex = 0;
+  while (cards.length < 5) {
+    cards.push({
+      key: `fallback-${fallbackIndex}`,
+      src: FALLBACK_ORDER[fallbackIndex % FALLBACK_ORDER.length],
+      label: "Sponsor an event",
+      category: "Payollar",
+    });
+    fallbackIndex += 1;
+  }
+  // Put the first (soonest) event in the centre, the strongest spot in the fan.
+  const [a, b, c, d, e] = cards;
+  return [d, b, a, c, e];
+}
+
+function HeroCard({ card, index }) {
+  const pose = FAN_POSE[index] ?? FAN_POSE[2];
+  const isCenter = index === 2;
+  // Mobile shows the middle three only.
+  const hiddenOnMobile = index === 0 || index === 4;
+
+  return (
+    <figure
+      className={cn(
+        "relative aspect-[3/4] w-[118px] shrink-0 overflow-hidden rounded-[22px] border-[3px] border-white bg-slate-900 shadow-[0_22px_48px_rgba(15,23,42,0.2)] transition duration-500 sm:w-[150px] md:w-[178px]",
+        hiddenOnMobile && "hidden sm:block"
+      )}
+      style={{
+        transform: `translateY(${pose.lift}px) rotate(${pose.rotate}deg)`,
+        zIndex: 5 - Math.abs(index - 2),
+      }}
+    >
+      {card.src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={card.src} alt="" className="h-full w-full object-cover" />
+      ) : (
+        <div className="h-full w-full bg-gradient-to-br from-slate-900 via-slate-800 to-[#6d28d9]" />
+      )}
+      <figcaption
+        className={cn(
+          "absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent p-3 pt-12 text-left text-white",
+          !isCenter && "opacity-90"
+        )}
+      >
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-white/70">{card.category}</p>
+        <p className="mt-0.5 line-clamp-2 text-xs font-semibold leading-snug">{card.label}</p>
+      </figcaption>
+    </figure>
+  );
+}
+
+function EventsHero({ events, hostHref, hostLabel, canOrganize, manageHref }) {
+  const cards = buildHeroCards(events);
+  // Organizer names of live events make the speech-bubble tags, like handles on a feed.
+  const names = [...new Set(events.map((event) => event.organizerName).filter(Boolean))].slice(0, 2);
+
+  return (
+    <section className="relative px-5 pb-6 pt-4 text-center md:px-10 md:pb-8 md:pt-8">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-[38%] h-72 w-[80%] -translate-x-1/2 rounded-full bg-[#0055ff]/[0.07] blur-3xl"
+      />
+
+      <p className="relative text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Events marketplace</p>
+      <h1 className="relative mx-auto mt-3 max-w-3xl text-4xl font-semibold leading-[1.05] tracking-tight text-slate-950 md:text-6xl">
+        Back the events your audience is in
+      </h1>
+      <p className="relative mx-auto mt-5 max-w-xl text-sm leading-relaxed text-slate-500 md:text-base">
+        Browse live events, pick a sponsorship package and negotiate in one place. Cash and in-kind value are always shown separately.
+      </p>
+
+      <div className="relative mx-auto mt-10 flex max-w-4xl items-end justify-center -space-x-7 md:-space-x-8">
+        {cards.map((card, index) => (
+          <HeroCard key={card.key} card={card} index={index} />
+        ))}
+
+        {names[0] ? (
+          <span
+            className="absolute -top-2 left-[6%] rounded-2xl bg-[#0055ff] px-3 py-1.5 text-xs font-medium text-white shadow-lg md:left-[10%]"
+            style={{ transform: "rotate(-6deg)" }}
+          >
+            {names[0]}
+          </span>
+        ) : null}
+        {names[1] ? (
+          <span
+            className="absolute right-[6%] top-4 rounded-2xl bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white shadow-lg md:right-[10%]"
+            style={{ transform: "rotate(5deg)" }}
+          >
+            {names[1]}
+          </span>
+        ) : null}
+      </div>
+
+      <div className="relative mt-10 flex flex-wrap items-center justify-center gap-3">
+        <a
+          href="#events-list"
+          className="inline-flex h-11 items-center rounded-full bg-slate-950 px-6 text-sm font-semibold text-white hover:bg-slate-800"
+        >
+          Browse events
+        </a>
+        <Link
+          href={hostHref}
+          className="inline-flex h-11 items-center gap-2 rounded-full border border-slate-200 bg-white px-6 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+        >
+          <Plus className="h-4 w-4" />
+          {hostLabel}
+        </Link>
+        {canOrganize ? (
+          <Link
+            href={manageHref}
+            className="inline-flex h-11 items-center rounded-full px-4 text-sm font-semibold text-slate-600 hover:text-slate-950"
+          >
+            My events & proposals
+          </Link>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 export function EventsBrowse({
   events = [],
   viewer = {},
@@ -186,35 +344,13 @@ export function EventsBrowse({
 
   return (
     <div className={embedded ? "mx-auto max-w-6xl pb-16" : "mx-auto max-w-6xl px-4 pb-16 md:px-8"}>
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Events marketplace</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 md:text-3xl">
-            Sponsor and partner with events
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-500">
-            Back events with cash, products, media or services, or host your own and find partners.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {viewer.canOrganize ? (
-            <Link
-              href={`${dashboardBase}/manage`}
-              className="inline-flex h-10 items-center rounded-full border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              My events & proposals
-            </Link>
-          ) : null}
-          <Link
-            href={hostHref}
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-slate-950 px-4 text-sm font-semibold text-white hover:bg-slate-800"
-          >
-            <Plus className="h-4 w-4" />
-            {hostLabel}
-          </Link>
-        </div>
-      </div>
+      <EventsHero
+        events={events}
+        hostHref={hostHref}
+        hostLabel={hostLabel}
+        canOrganize={Boolean(viewer.canOrganize)}
+        manageHref={`${dashboardBase}/manage`}
+      />
 
       {SHOW_MARKETPLACE_STATS && stats.count > 0 ? (
         <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -224,7 +360,7 @@ export function EventsBrowse({
         </div>
       ) : null}
 
-      <div className="mt-6 flex flex-col gap-3 md:flex-row md:items-center">
+      <div id="events-list" className="mt-8 flex scroll-mt-24 flex-col gap-3 md:flex-row md:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input

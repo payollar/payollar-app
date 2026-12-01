@@ -4,6 +4,7 @@ import {
   fulfillPayollarBookingPayment,
   isPayollarBookingPayment,
 } from "@/lib/paystack-fulfill-booking";
+import { settleEventOrderPayment } from "@/lib/event-order-payment";
 
 /**
  * Optional Paystack webhook. Safe on a shared Paystack account: only fulfills
@@ -35,6 +36,17 @@ export async function POST(request) {
 
     const data = event.data || {};
     const metadata = data.metadata || {};
+
+    // Sponsor payments for event orders are held by Payollar until release.
+    if (metadata.purpose === "EVENT_ORDER") {
+      const settled = await settleEventOrderPayment(data.reference || null);
+      return NextResponse.json({
+        received: true,
+        settled: settled.ok,
+        status: settled.status,
+        error: settled.ok ? undefined : settled.error,
+      });
+    }
 
     if (!isPayollarBookingPayment(metadata)) {
       // Other company / non-booking payments on the same Paystack key

@@ -5,8 +5,10 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/prisma";
 import { getAuthUserId } from "@/lib/getAuthUserId";
 import { NOTIFICATION_TYPES, notifyAdmins, notifyUser } from "@/lib/notifications";
+import { buildMediaCheckoutFees } from "@/lib/media-fees";
 import {
   ACTIVE_PARTNERSHIP_STATUSES,
+  cashSettled,
   EVENT_DASHBOARD_BASE,
   EVENT_ORGANIZER_ROLES,
   EVENT_PARTNER_ROLES,
@@ -260,27 +262,60 @@ export async function createEvent(formData) {
   const data = fieldResult.data;
   const slug = `${eventSlugFromTitle(data.title)}-${randomBytes(3).toString("hex")}`;
 
+  // "draft" keeps it private to the organizer. Anything else goes to admin review.
+  const saveAsDraft = formData.get("intent") === "draft";
   const event = await db.event.create({
     data: {
       ...data,
       slug,
       organizerId: actor.id,
-      status: "PENDING_REVIEW",
+      status: saveAsDraft ? "DRAFT" : "PENDING_REVIEW",
       packages: { create: packageResult.packages.map(({ id, ...pkg }) => pkg) },
     },
-    select: { id: true, slug: true, title: true },
+    select: { id: true, slug: true, title: true, status: true },
   });
 
-  await notifyAdmins({
-    type: NOTIFICATION_TYPES.EVENT_REVIEW,
-    title: "New event to review",
-    body: `${event.title} is waiting for approval.`,
-    href: "/admin?tab=events",
-    actorId: actor.id,
-  });
+  if (!saveAsDraft) {
+    await notifyAdmins({
+      type: NOTIFICATION_TYPES.EVENT_REVIEW,
+      title: "New event to review",
+      body: `${event.title} is waiting for approval.`,
+      href: "/admin?tab=events",
+      actorId: actor.id,
+    });
+  }
 
   revalidateEventPaths(event.slug);
-  return { success: true, slug: event.slug };
+  return { success: true, slug: event.slug, status: event.status };
+}
+
+/**
+ * Organizer deletes their own event. Blocked once sponsors or partners are involved,
+ * because those deals and their history must stay on record.
+ */
+export async function deleteEvent(eventId) {
+  const actor = await requireEventActor(EVENT_ORGANIZER_ROLES);
+  const event = await db.event.findUnique({
+    where: { id: String(eventId || "") },
+    select: {
+      id: true,
+      slug: true,
+      organizerId: true,
+      _count: { select: { partnerships: true, proposals: true } },
+    },
+  });
+  if (!event || event.organizerId !== actor.id) throw new Error("Event not found");
+  if (event._count.partnerships > 0) {
+    throw new Error("This event has partners, so it can't be deleted. Contact Payollar support instead.");
+  }
+  const openProposals = await db.eventProposal.count({
+    where: { eventId: event.id, status: { in: OPEN_PROPOSAL_STATUSES } },
+  });
+  if (openProposals > 0) throw new Error("Close the open proposals on this event before deleting it.");
+
+  await db.event.delete({ where: { id: event.id } });
+  revalidateEventPaths(event.slug);
+  return { success: true };
 }
 
 /** Admin approves or rejects an event waiting for review. */
@@ -773,6 +808,13 @@ function serializePartnership(partnership, side) {
     cashReference: partnership.cashReference,
     cashNote: partnership.cashNote,
     cashReceivedAt: partnership.cashReceivedAt,
+    paidAt: partnership.paidAt,
+    releasedAt: partnership.releasedAt,
+    releaseReference: partnership.releaseReference,
+    platformFee: partnership.platformFee,
+    processingFee: partnership.processingFee,
+    // What the sponsor pays through Payollar: cash plus fees (not charged once paid).
+    payAmount: partnership.cashAmount > 0 ? buildMediaCheckoutFees(partnership.cashAmount).charge : null,
     event: {
       id: partnership.event.id,
       slug: partnership.event.slug,
@@ -825,6 +867,8 @@ async function completePartnershipIfDone(partnershipId) {
       status: true,
       cashAmount: true,
       cashReceivedAt: true,
+      paidAt: true,
+      releasedAt: true,
       eventId: true,
       event: { select: { title: true, slug: true, organizer: { select: { id: true, role: true } } } },
       partner: { select: { id: true, role: true } },
@@ -834,7 +878,7 @@ async function completePartnershipIfDone(partnershipId) {
   });
   if (!partnership || partnership.status !== "AGREED") return false;
 
-  const cashDone = !(partnership.cashAmount > 0) || Boolean(partnership.cashReceivedAt);
+  const cashDone = cashSettled(partnership);
   const deliveriesDone = partnership.deliverables.every((item) => item.status === "CONFIRMED");
   const reportDone = partnership.report?.status === "APPROVED";
   if (!(cashDone && deliveriesDone && reportDone)) return false;
@@ -864,7 +908,10 @@ async function completePartnershipIfDone(partnershipId) {
   return true;
 }
 
-/** Sponsor marks payment as sent; organizer confirms it arrived. Payollar does not hold the money. */
+/**
+ * Cash on an order is paid through Payollar's Paystack account (see /api/paystack/initialize-event-order).
+ * Only old direct-payment orders still use the organizer's confirmation step here.
+ */
 export async function recordEventPayment(partnershipId, action, formData = null) {
   const { actor, partnership, side } = await loadPartnershipForActor(partnershipId);
   if (partnership.status !== "AGREED") throw new Error("This order is already complete");
@@ -874,26 +921,10 @@ export async function recordEventPayment(partnershipId, action, formData = null)
   if (action === "SENT") {
     if (side !== "PARTNER") throw new Error("Only the sponsor can mark a payment as sent");
     if (!(partnership.cashAmount > 0)) throw new Error("This order has no cash payment due");
-    if (partnership.cashSentAt) throw new Error("Payment is already marked as sent");
-
-    await db.eventPartnership.update({
-      where: { id: partnership.id },
-      data: {
-        cashSentAt: new Date(),
-        cashReference: clean(formData?.get("cashReference"), 120) || null,
-        cashNote: clean(formData?.get("cashNote"), 500) || null,
-      },
-    });
-    await notifyUser({
-      userId: other.userId,
-      type: NOTIFICATION_TYPES.EVENT_ORDER,
-      title: "Payment sent",
-      body: `${displayName(actor)} sent ${formatGhs(partnership.cashAmount)} for ${partnership.event.title}. Confirm once it arrives.`,
-      href,
-      actorId: actor.id,
-    });
+    throw new Error("Pay through Payollar so the money is held safely until the order is complete.");
   } else if (action === "RECEIVED") {
     if (side !== "ORGANIZER") throw new Error("Only the organizer can confirm a payment");
+    if (partnership.paidAt) throw new Error("Payollar is holding this payment. It is released once the order is complete.");
     if (!partnership.cashSentAt) throw new Error("The sponsor has not sent payment yet");
     if (partnership.cashReceivedAt) throw new Error("Payment is already confirmed");
 
@@ -913,6 +944,90 @@ export async function recordEventPayment(partnershipId, action, formData = null)
   await completePartnershipIfDone(partnership.id);
   revalidateEventPaths(partnership.event.slug);
   return { success: true };
+}
+
+/**
+ * Admin pays the organizer manually (bank or mobile money), then records the transfer reference here.
+ * Only released once the order's deliverables are confirmed and the report is approved.
+ */
+export async function releaseEventPayout(partnershipId, formData = null) {
+  const admin = await requireAdminActor();
+  const partnership = await db.eventPartnership.findUnique({
+    where: { id: String(partnershipId || "") },
+    include: {
+      event: { select: { id: true, slug: true, title: true, organizer: { select: { id: true, role: true } } } },
+      deliverables: { select: { status: true } },
+      report: { select: { status: true } },
+    },
+  });
+  if (!partnership) throw new Error("Order not found");
+  if (partnership.status !== "AGREED") throw new Error("This order is already complete");
+  if (!partnership.paidAt) throw new Error("Payollar has not received this sponsor payment yet");
+  if (partnership.releasedAt) throw new Error("This payout was already released");
+
+  const deliveriesDone = partnership.deliverables.every((item) => item.status === "CONFIRMED");
+  const reportDone = partnership.report?.status === "APPROVED";
+  if (!(deliveriesDone && reportDone)) {
+    throw new Error("Release the payout once every deliverable is confirmed and the report is approved");
+  }
+
+  const reference = clean(formData?.get("reference"), 120);
+  if (!reference) throw new Error("Enter the bank or mobile money reference for the transfer");
+  const note = clean(formData?.get("note"), 500) || null;
+
+  await db.eventPartnership.update({
+    where: { id: partnership.id },
+    data: { releasedAt: new Date(), releaseReference: reference, releaseNote: note, releasedById: admin.id },
+  });
+  await notifyUser({
+    userId: partnership.event.organizer.id,
+    type: NOTIFICATION_TYPES.EVENT_ORDER,
+    title: "Sponsorship paid out",
+    body: `${formatGhs(partnership.cashAmount)} for ${partnership.event.title} was sent to you. Reference: ${reference}.`,
+    href: roleHref(partnership.event.organizer.role, `/orders/${partnership.id}`),
+    actorId: admin.id,
+  });
+
+  await completePartnershipIfDone(partnership.id);
+  revalidateEventPaths(partnership.event.slug);
+  return { success: true };
+}
+
+/** Admin view: sponsor payments Payollar holds, and whether each is ready to release to the organizer. */
+export async function listEventPayouts() {
+  await requireAdminActor();
+  const rows = await db.eventPartnership.findMany({
+    where: { paidAt: { not: null } },
+    orderBy: { paidAt: "desc" },
+    take: 300,
+    include: {
+      event: {
+        select: { title: true, organizer: { select: { name: true, mediaAgency: { select: { agencyName: true } } } } },
+      },
+      partner: { select: { name: true, mediaAgency: { select: { agencyName: true } } } },
+      deliverables: { select: { status: true } },
+      report: { select: { status: true } },
+    },
+  });
+
+  return rows.map((row) => {
+    const workDone = row.deliverables.every((item) => item.status === "CONFIRMED") && row.report?.status === "APPROVED";
+    return {
+      id: row.id,
+      eventTitle: row.event.title,
+      organizerName: displayName(row.event.organizer),
+      partnerName: displayName(row.partner),
+      status: row.status,
+      cashAmount: row.cashAmount,
+      platformFee: row.platformFee,
+      processingFee: row.processingFee,
+      paidAt: row.paidAt,
+      paystackReference: row.paystackReference,
+      releasedAt: row.releasedAt,
+      releaseReference: row.releaseReference,
+      readyToRelease: row.status === "AGREED" && !row.releasedAt && workDone,
+    };
+  });
 }
 
 /**
@@ -1171,8 +1286,16 @@ export async function updateEvent(eventId, formData) {
     throw new Error("Packages are locked because partners have already joined. Contact Payollar support to change them.");
   }
 
-  const reviewNeeded = event.status === "REJECTED" || (event.status === "PUBLISHED" && (majorChanged || packagesChanged));
-  const nextStatus = reviewNeeded ? "PENDING_REVIEW" : event.status;
+  // Drafts stay private until the organizer submits them. Live events only change status for major edits.
+  const intent = formData.get("intent");
+  const saveDraft = intent === "draft";
+  if (saveDraft && event.status !== "DRAFT") throw new Error("Only drafts can be saved as drafts");
+  const submitsDraft = event.status === "DRAFT" && !saveDraft;
+  const reviewNeeded =
+    event.status === "REJECTED" ||
+    submitsDraft ||
+    (event.status === "PUBLISHED" && (majorChanged || packagesChanged));
+  const nextStatus = saveDraft ? "DRAFT" : reviewNeeded ? "PENDING_REVIEW" : event.status;
 
   const existingIds = new Set(event.packages.map((pkg) => pkg.id));
   const keptIds = new Set(packageResult.packages.filter((pkg) => pkg.id && existingIds.has(pkg.id)).map((pkg) => pkg.id));
@@ -1204,8 +1327,8 @@ export async function updateEvent(eventId, formData) {
   if (nextStatus === "PENDING_REVIEW" && event.status !== "PENDING_REVIEW") {
     await notifyAdmins({
       type: NOTIFICATION_TYPES.EVENT_REVIEW,
-      title: "Event changes to review",
-      body: `${data.title} was edited and needs a new review.`,
+      title: event.status === "DRAFT" ? "New event to review" : "Event changes to review",
+      body: event.status === "DRAFT" ? `${data.title} is waiting for approval.` : `${data.title} was edited and needs a new review.`,
       href: "/admin?tab=events",
       actorId: actor.id,
     });

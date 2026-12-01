@@ -22,6 +22,7 @@ import { VerifiedMediaAgencies } from "./components/verified-media-agencies";
 import { DisputesDashboard } from "./components/disputes-dashboard";
 import { CampaignsMonitor } from "./components/campaigns-monitor";
 import { EventsReview } from "./components/events-review";
+import { EventPayouts } from "./components/event-payouts";
 import {
   AdminFeaturePanel,
   AnalyticsDashboard,
@@ -301,6 +302,7 @@ function AdminPageContent() {
         ]}
       >
         <EventsReview events={events} />
+        <EventPayouts />
       </AdminFeaturePanel>
     );
   }

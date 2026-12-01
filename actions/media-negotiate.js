@@ -660,6 +660,17 @@ export async function acceptMediaNegotiation(negotiationId, { amount } = {}) {
     throw new Error("No amount to accept");
   }
 
+  // Only the latest counter or proposal can be locked in. Without this check a
+  // caller could send any amount and the deal would be marked ACCEPTED at that price.
+  if (amount != null) {
+    const onTheTable = [n.counterAmount, n.proposedAmount]
+      .filter((value) => value != null)
+      .map((value) => Math.round(Number(value) * 100));
+    if (!onTheTable.includes(Math.round(agreed * 100))) {
+      throw new Error("That amount no longer matches the latest offer. Refresh and try again.");
+    }
+  }
+
   // Client accepting station counter, or agency accepting client proposal
   if (data.perspective === "CLIENT" && n.status !== "COUNTERED" && amount == null) {
     if (n.counterAmount == null) {

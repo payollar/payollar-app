@@ -1373,6 +1373,17 @@ model EventPartnership {
   cashReference     String?
   cashNote          String?                @db.Text
   cashReceivedAt    DateTime?
+  /// Sponsor paid the cash through Payollar's Paystack account. Payollar holds it until release.
+  paidAt            DateTime?
+  paystackReference String?                @unique
+  /// Fees the sponsor paid on top of the cash amount (see lib/media-fees.js).
+  platformFee       Float                  @default(0)
+  processingFee     Float                  @default(0)
+  /// Admin paid the organizer manually and recorded the transfer reference.
+  releasedAt        DateTime?
+  releaseReference  String?
+  releaseNote       String?                @db.Text
+  releasedById      String?
   completedAt       DateTime?
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt

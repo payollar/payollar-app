@@ -72,6 +72,7 @@ import {
   upsertMediaPlannerDraft,
 } from "@/lib/media-planner-drafts";
 import { takeMediaPlannerCampaignSeed } from "@/lib/media-planner-campaign-seed";
+import { MEDIA_PLATFORM_FEE_RATE, buildMediaCheckoutFees } from "@/lib/media-fees";
 
 const STEPS = [
   { id: 1, label: "Campaign" },
@@ -592,6 +593,8 @@ export default function TVMediaPage() {
   const pricingVat = pricingSubtotal * VAT_RATE;
   const pricingNhilGetfund = pricingSubtotal * NHIL_GETFUND_RATE;
   const pricingTotal = pricingSubtotal + pricingVat + pricingNhilGetfund;
+  // What the client pays: estimate plus platform and processing fees.
+  const pricingCheckout = useMemo(() => buildMediaCheckoutFees(pricingTotal), [pricingTotal]);
 
   const canAddToCart = Boolean(
     mediaCampaignName?.trim() &&
@@ -1450,9 +1453,22 @@ export default function TVMediaPage() {
                                 ₵{Math.round(pricingNhilGetfund).toLocaleString()}
                               </span>
                             </div>
+                          <div className="flex items-center justify-between gap-3">
+                            <span>Platform fee ({Math.round(MEDIA_PLATFORM_FEE_RATE * 100)}%)</span>
+                            <span className="tabular-nums text-slate-800">
+                              ₵{Math.round(pricingCheckout.platformFee).toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-3">
+                            <span>Payment processing fee</span>
+                            <span className="tabular-nums text-slate-800">
+                              ₵{Math.round(pricingCheckout.processingFee).toLocaleString()}
+                            </span>
+                          </div>
                           </div>
                           <MediaConfirmTotal
-                            amount={pricingTotal}
+                            amount={pricingCheckout.charge}
+                          note="VAT, NHIL/GETFund and fees included"
                             impressions={pricingImpressions}
                             impressionsDemo={selectedFrequencySlots.some(
                               (slot) => slot.impressionsSource !== "agency"
