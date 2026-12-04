@@ -28,6 +28,10 @@ export default async function OnboardingLayout({ children }) {
       }
     }
   } catch (error) {
+    // redirect() throws a NEXT_REDIRECT error to abort rendering. It must
+    // propagate — swallowing it would render onboarding for signed-in users
+    // who are supposed to be sent elsewhere.
+    if (error?.digest?.startsWith("NEXT_REDIRECT")) throw error;
     console.error("Error in onboarding layout:", error);
   }
 

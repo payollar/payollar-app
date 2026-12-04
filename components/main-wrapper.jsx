@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { isCreatorHandlePath } from "@/lib/creator-profile-url";
 
 export function MainWrapper({ children }) {
   const pathname = usePathname();
@@ -21,12 +22,16 @@ export function MainWrapper({ children }) {
     pathname?.startsWith("/talents") ||
     pathname?.startsWith("/campaigns") ||
     pathname?.startsWith("/events") ||
+    pathname?.startsWith("/brands") ||
+    pathname?.startsWith("/affiliate") ||
     pathname?.startsWith("/products") ||
     pathname?.startsWith("/rate-cards") ||
     pathname?.startsWith("/help") ||
     pathname?.startsWith("/contact-support") ||
     pathname?.startsWith("/privacy") ||
-    pathname?.startsWith("/terms");
+    pathname?.startsWith("/terms") ||
+    // payollar.com/{username} profiles use the LandingNavbar (padding in their layout)
+    isCreatorHandlePath(pathname);
   const isMessages = pathname?.startsWith("/messages");
   const isAuthPage =
     pathname?.startsWith("/sign-in") ||

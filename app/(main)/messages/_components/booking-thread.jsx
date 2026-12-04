@@ -12,6 +12,7 @@ import {
   ChevronRight,
   ClipboardList,
   FileText,
+  Info,
   Loader2,
   MessageCircle,
   Package,
@@ -22,6 +23,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
   getBookingThread,
@@ -195,6 +201,8 @@ function chatKey(chat) {
 }
 
 function profileHref(person) {
+  // Brands (clients) have a company profile; creators have a public creator page.
+  if (person?.role === "CLIENT" && person?.id) return `/brands/${person.id}`;
   if (person?.username) return creatorProfilePath(person);
   const specialty = person?.specialty?.trim();
   if (!person?.id || !specialty) return null;
@@ -210,6 +218,23 @@ function Avatar({ person, className = "h-10 w-10" }) {
     <span className={`${className} inline-flex shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-sm font-semibold text-white`}>
       {name.charAt(0).toUpperCase()}
     </span>
+  );
+}
+
+/** The other person's avatar, linking to their profile when they have one. */
+function LinkedAvatar({ person, className = "h-10 w-10" }) {
+  const href = profileHref(person);
+  const avatar = <Avatar person={person} className={className} />;
+  if (!href) return avatar;
+  return (
+    <Link
+      href={href}
+      title={`View ${person?.name || "profile"}`}
+      aria-label={`View ${person?.name || "profile"}`}
+      className="shrink-0 rounded-full transition hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6d28d9]"
+    >
+      {avatar}
+    </Link>
   );
 }
 
@@ -451,8 +476,8 @@ export function MessagesWorkspace({
   const hasActiveThread = Boolean(appointmentId || negotiationId || eventProposalId);
 
   return (
-    <div className="-m-4 flex min-h-0 flex-1 gap-3 bg-[#f4f6fb] p-3 md:-m-6 md:p-4">
-      <aside className={`${hasActiveThread ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col rounded-[1.6rem] bg-[#12141c] p-3 text-white md:w-[300px]`}>
+    <div className="-m-4 flex min-h-0 flex-1 gap-3 bg-[#f4f6fb] p-2 sm:p-3 md:-m-6 md:p-4">
+      <aside className={`${hasActiveThread ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col rounded-3xl bg-[#12141c] p-2.5 text-white sm:rounded-[1.6rem] sm:p-3 md:w-[300px]`}>
         <div className="px-2 pb-3 pt-1">
           <p className="text-lg font-semibold tracking-tight">Messages</p>
           <p className="mt-0.5 text-xs text-white/50">
@@ -466,7 +491,7 @@ export function MessagesWorkspace({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search people or media"
-            className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/40"
+            className="w-full bg-transparent text-base text-white outline-none placeholder:text-white/40 sm:text-sm"
           />
         </label>
         <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
@@ -581,7 +606,7 @@ export function MessagesWorkspace({
         </section>
       ) : (
         <>
-          <section className={`${hasActiveThread ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col overflow-hidden rounded-[1.6rem] bg-white`}>
+          <section className={`${hasActiveThread ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-white sm:rounded-[1.6rem]`}>
         {thread && appointmentId ? (
           <ThreadPane
             thread={thread}
@@ -674,6 +699,7 @@ function ThreadPane({
   reviewingReportId,
   onReviewReport,
 }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const href = profileHref(thread.other);
   let lastDay = "";
   const messages = Array.isArray(thread?.messages) ? thread.messages : [];
@@ -691,20 +717,22 @@ function ThreadPane({
 
   return (
     <>
-      <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
-        <Link href="/messages" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 md:hidden" aria-label="All messages">
-          <ArrowLeft className="h-4 w-4" />
+      <div className="flex items-center gap-3 border-b border-slate-100 px-3 py-2.5 sm:px-4 sm:py-3">
+        <Link href="/messages" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 md:hidden" aria-label="All messages">
+          <ArrowLeft className="h-5 w-5" />
         </Link>
-        <Avatar person={thread.other} className="h-11 w-11" />
+        <LinkedAvatar person={thread.other} className="h-11 w-11" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold text-slate-950">{thread.other?.name || "Booking chat"}</p>
           <p className="truncate text-xs text-slate-500" suppressHydrationWarning>
             {orderNumber}
             {thread.other?.specialty ? ` · ${thread.other.specialty}` : ""}
             {sessionWhen ? ` · ${sessionWhen}` : ""}
-            {thread.appointment?.agreedAmount != null
-              ? ` · ${moneyGhs(thread.appointment.agreedAmount)}`
-              : ""}
+            {thread.appointment?.agreedAmount != null ? (
+              <span className="hidden min-[400px]:inline">
+                {` · ${moneyGhs(thread.appointment.agreedAmount)}`}
+              </span>
+            ) : null}
           </p>
         </div>
         <span className="hidden rounded-full bg-[#f3eefe] px-2.5 py-1 text-xs font-semibold text-[#5b21b6] sm:inline">
@@ -715,9 +743,48 @@ function ThreadPane({
             Profile
           </Link>
         ) : null}
+        <button
+          type="button"
+          onClick={() => setDetailsOpen(true)}
+          aria-label="Booking details"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 xl:hidden"
+        >
+          <Info className="h-5 w-5" />
+        </button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f7f8fb] px-4 py-4">
+      <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto border-0 bg-transparent p-0 shadow-none">
+          <DialogTitle className="sr-only">Booking details</DialogTitle>
+          <SessionCard
+            thread={thread}
+            onPay={onPay}
+            onOpenInvoice={() => {
+              setDetailsOpen(false);
+              setBriefOpen(false);
+              setReportOpen(false);
+              setInvoiceOpen(true);
+            }}
+            onOpenBrief={() => {
+              setDetailsOpen(false);
+              setInvoiceOpen(false);
+              setReportOpen(false);
+              setBriefOpen(true);
+            }}
+            onOpenReport={() => {
+              setDetailsOpen(false);
+              setInvoiceOpen(false);
+              setBriefOpen(false);
+              setReportOpen(true);
+            }}
+            invoiceOpen={invoiceOpen}
+            briefOpen={briefOpen}
+            reportOpen={reportOpen}
+          />
+        </DialogContent>
+      </Dialog>
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f7f8fb] px-3 py-3 sm:px-4 sm:py-4">
         {messages.length === 0 ? (
           <p className="py-10 text-center text-sm text-slate-500">
             {canSetBrief
@@ -748,7 +815,7 @@ function ThreadPane({
                 <MessageErrorBoundary fallback={message.body || "Message unavailable"}>
                   {message.kind === "INVOICE" && message.invoice ? (
                     <div className={message.mine ? "flex justify-end" : "flex items-end gap-2"}>
-                      {message.mine ? null : <Avatar person={thread.other} className="h-7 w-7" />}
+                      {message.mine ? null : <LinkedAvatar person={thread.other} className="h-7 w-7" />}
                       <InvoiceMessageCard
                         invoice={message.invoice}
                         mine={message.mine}
@@ -760,7 +827,7 @@ function ThreadPane({
                     </div>
                   ) : message.kind === "BRIEF" ? (
                     <div className={message.mine ? "flex justify-end" : "flex items-end gap-2"}>
-                      {message.mine ? null : <Avatar person={thread.other} className="h-7 w-7" />}
+                      {message.mine ? null : <LinkedAvatar person={thread.other} className="h-7 w-7" />}
                       <BriefMessageCard
                         body={message.body}
                         mine={message.mine}
@@ -771,7 +838,7 @@ function ThreadPane({
                     </div>
                   ) : message.kind === "REPORT" && message.report ? (
                     <div className={message.mine ? "flex justify-end" : "flex items-end gap-2"}>
-                      {message.mine ? null : <Avatar person={thread.other} className="h-7 w-7" />}
+                      {message.mine ? null : <LinkedAvatar person={thread.other} className="h-7 w-7" />}
                       <ReportMessageCard
                         report={message.report}
                         mine={message.mine}
@@ -790,12 +857,12 @@ function ThreadPane({
                     </div>
                   ) : (
                 <div className={message.mine ? "flex justify-end" : "flex items-end gap-2"}>
-                  {message.mine ? null : <Avatar person={thread.other} className="h-7 w-7" />}
+                  {message.mine ? null : <LinkedAvatar person={thread.other} className="h-7 w-7" />}
                   <div
                     className={
                       message.mine
-                        ? "max-w-[78%] rounded-2xl rounded-br-md bg-[#16181f] px-3 py-2 text-sm text-white"
-                        : "max-w-[78%] rounded-2xl rounded-bl-md bg-white px-3 py-2 text-sm text-slate-800 shadow-sm"
+                        ? "max-w-[85%] rounded-2xl rounded-br-md bg-[#16181f] px-3 py-2 text-sm text-white sm:max-w-[78%]"
+                        : "max-w-[85%] rounded-2xl rounded-bl-md bg-white px-3 py-2 text-sm text-slate-800 shadow-sm sm:max-w-[78%]"
                     }
                   >
                     <p className="whitespace-pre-wrap">{message.body}</p>
@@ -823,7 +890,7 @@ function ThreadPane({
       </div>
 
       {thread.canPay ? (
-        <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-white px-4 py-2.5 xl:hidden">
+        <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-white px-3 py-2.5 sm:px-4 xl:hidden">
           <p className="text-xs text-slate-500">
             {thread.pay?.amount != null
               ? `Pay ${moneyGhs(thread.pay.amount)} to confirm`
@@ -864,7 +931,10 @@ function ThreadPane({
       ) : null}
 
       {thread.canSend ? (
-        <form onSubmit={onSubmit} className="flex items-center gap-2 border-t border-slate-100 bg-white p-3">
+        <form
+          onSubmit={onSubmit}
+          className="flex items-center gap-2 border-t border-slate-100 bg-white px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5 sm:p-3"
+        >
           {thread.canInvoice ? (
             <button
               type="button"
@@ -875,7 +945,7 @@ function ThreadPane({
               }}
               aria-label="Create invoice"
               title="Send invoice"
-              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border ${
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border sm:h-11 sm:w-11 ${
                 invoiceOpen
                   ? "border-[#6d28d9] bg-[#f3eefe] text-[#5b21b6]"
                   : "border-slate-200 bg-white text-slate-600 hover:border-[#6d28d9] hover:text-[#6d28d9]"
@@ -894,7 +964,7 @@ function ThreadPane({
               }}
               aria-label="Send delivery report"
               title="Send delivery report"
-              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border ${
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border sm:h-11 sm:w-11 ${
                 reportOpen
                   ? "border-[#6d28d9] bg-[#f3eefe] text-[#5b21b6]"
                   : "border-slate-200 bg-white text-slate-600 hover:border-[#6d28d9] hover:text-[#6d28d9]"
@@ -913,7 +983,7 @@ function ThreadPane({
               }}
               aria-label="Share what you want from this booking"
               title="Share expectations"
-              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border ${
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border sm:h-11 sm:w-11 ${
                 briefOpen
                   ? "border-[#6d28d9] bg-[#f3eefe] text-[#5b21b6]"
                   : "border-slate-200 bg-white text-slate-600 hover:border-[#6d28d9] hover:text-[#6d28d9]"
@@ -927,13 +997,13 @@ function ThreadPane({
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Enter message"
             maxLength={2000}
-            className="h-11 flex-1 rounded-full border border-slate-200 bg-[#f7f8fb] px-4 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-[#6d28d9]"
+            className="h-10 flex-1 rounded-full border border-slate-200 bg-[#f7f8fb] px-4 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-[#6d28d9] sm:h-11 sm:text-sm"
           />
           <button
             type="submit"
             disabled={sending || !draft.trim()}
             aria-label="Send"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#6d28d9] text-white disabled:opacity-40"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#6d28d9] text-white disabled:opacity-40 sm:h-11 sm:w-11"
           >
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </button>
@@ -1796,7 +1866,7 @@ function SessionCard({
   return (
     <div className="rounded-[1.6rem] bg-white p-4">
       <div className="flex items-center gap-3">
-        <Avatar person={thread.other} className="h-12 w-12" />
+        <LinkedAvatar person={thread.other} className="h-12 w-12" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold text-slate-950">
             {thread.other?.name || "Booking"}

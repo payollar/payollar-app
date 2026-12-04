@@ -174,6 +174,18 @@ export async function bookAppointment(formData) {
       }
     }
 
+    // Affiliate: both sides just made their first real booking — release any
+    // held referral bonus. Never blocks the booking.
+    try {
+      const { releaseReferredBonus } = await import("@/actions/affiliate");
+      await Promise.all([
+        releaseReferredBonus(patient.id).catch(() => null),
+        releaseReferredBonus(doctor.id).catch(() => null),
+      ]);
+    } catch {
+      // Referral rewards must never block booking.
+    }
+
     revalidatePath("/appointments");
     return { success: true, appointment: appointment };
   } catch (error) {

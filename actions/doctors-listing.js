@@ -25,6 +25,13 @@ const talentCardInclude = {
     orderBy: { rate: "asc" },
     take: 1,
   },
+  _count: {
+    select: {
+      creatorAppointments: {
+        where: { status: "COMPLETED" },
+      },
+    },
+  },
 };
 
 /**

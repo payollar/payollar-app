@@ -1,8 +1,8 @@
-import { BadgeCheck, Clock, User } from "lucide-react";
+import { ArrowRight, BadgeCheck, CheckCircle2, User } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
-import { getDisplaySkillLabels } from "@/lib/skill-labels";
 import { creatorProfilePath } from "@/lib/creator-profile-url";
+import { singularSpecialtyLabel } from "@/lib/specialities";
 
 function shortRate(service) {
   const number = Number(service?.rate);
@@ -15,90 +15,69 @@ function shortRate(service) {
 
 export function DoctorCard({ doctor }) {
   const profileBase = creatorProfilePath(doctor);
-  const skills = getDisplaySkillLabels(doctor.skills);
-  const tags = (skills.length ? skills : doctor.specialty ? [doctor.specialty] : []).slice(
-    0,
-    2
-  );
-  const extraCount = Math.max(
-    0,
-    (skills.length || (doctor.specialty ? 1 : 0)) - tags.length
-  );
-  const isAvailable = doctor.availabilities && doctor.availabilities.length > 0;
   const price = shortRate(doctor.services?.[0]);
   const name = doctor.name || "Talent";
   const verified = doctor.verificationStatus === "VERIFIED";
+  const handle = doctor.username ? `@${doctor.username}` : name;
+  const completedSessions = doctor._count?.creatorAppointments ?? 0;
+  const specialty = singularSpecialtyLabel(doctor.specialty);
+  const subtitle = [price, specialty].filter(Boolean).join(" · ");
 
   return (
-    <article className="flex h-full flex-col rounded-[1.35rem] border border-slate-200 bg-white p-2.5 shadow-sm">
+    <article className="group flex h-full flex-col rounded-[1.35rem] bg-white p-1.5 shadow-[0_2px_16px_-6px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/5">
       <Link
         href={profileBase}
-        className="relative block aspect-[4/3] shrink-0 overflow-hidden rounded-2xl bg-slate-100"
+        className="relative block aspect-[4/5] shrink-0 overflow-hidden rounded-[1.05rem] bg-gradient-to-br from-[#ede9fe] via-[#f8f7ff] to-[#e0e7ff]"
+        aria-label={`View ${name}'s profile`}
       >
         {doctor.imageUrl ? (
-          <Image src={doctor.imageUrl} alt="" fill className="object-cover" sizes="240px" />
+          <Image
+            src={doctor.imageUrl}
+            alt={name}
+            fill
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+          />
         ) : (
-          <span className="flex h-full items-center justify-center bg-gradient-to-br from-[#ede9fe] via-white to-[#e0e7ff] text-[#6d28d9]">
-            <User className="h-7 w-7" />
+          <span className="flex h-full items-center justify-center text-[#6d28d9]">
+            <User className="h-10 w-10 opacity-60" />
           </span>
         )}
-        {verified ? (
-          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-white/95 px-1.5 py-0.5 text-[10px] font-semibold text-slate-800">
-            <BadgeCheck className="h-3 w-3 text-sky-500" />
-            Verified
+        {completedSessions > 0 ? (
+          <span
+            className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md"
+            title={`${completedSessions} completed sessions`}
+          >
+            <CheckCircle2 className="h-3 w-3" />
+            {completedSessions}
+            <span className="hidden font-medium text-white/80 min-[420px]:inline">
+              sessions
+            </span>
           </span>
         ) : null}
       </Link>
 
-      <div className="flex min-h-0 flex-1 flex-col px-1.5 pb-1 pt-2.5">
-        <div className="flex h-6 items-center justify-between gap-2">
-          <h3 className="truncate text-[15px] font-semibold tracking-tight text-slate-950">
-            {name}
-          </h3>
-          {isAvailable ? (
-            <Clock className="h-3.5 w-3.5 shrink-0 text-[#6d28d9]" aria-label="Open slots" />
-          ) : (
-            <span className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          )}
-        </div>
-
-        {/* Fixed skill band so Book stays aligned across cards */}
-        <div className="mt-2 flex h-7 items-center gap-1 overflow-hidden">
-          {tags.length > 0 ? (
-            <>
-              {tags.map((skill) => (
-                <span
-                  key={skill}
-                  title={skill}
-                  className="min-w-0 max-w-[46%] truncate rounded-full bg-[#f3eefe] px-2 py-0.5 text-[11px] font-medium leading-4 text-[#5b21b6]"
-                >
-                  {skill}
-                </span>
-              ))}
-              {extraCount > 0 ? (
-                <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium leading-4 text-slate-500">
-                  +{extraCount}
-                </span>
-              ) : null}
-            </>
-          ) : (
-            <span className="text-[11px] text-slate-400">No skills listed</span>
-          )}
-        </div>
-
-        <div className="mt-2 flex h-5 items-center">
-          {price ? (
-            <p className="truncate text-sm font-semibold text-[#6d28d9]">{price}</p>
-          ) : (
-            <p className="truncate text-sm text-slate-300">Rate on request</p>
-          )}
+      <div className="flex flex-col gap-2 px-1.5 pb-1 pt-2.5 lg:flex-row lg:items-center">
+        <div className="min-w-0 flex-1">
+          <span className="flex items-center gap-1">
+            <span className="truncate text-[13px] font-semibold tracking-tight text-slate-950">
+              {handle}
+            </span>
+            {verified ? (
+              <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-500" aria-label="Verified" />
+            ) : null}
+          </span>
+          {subtitle ? (
+            <span className="block truncate text-[11px] text-slate-500">{subtitle}</span>
+          ) : null}
         </div>
 
         <Link
           href={profileBase}
-          className="mt-auto inline-flex h-8 w-full items-center justify-center rounded-full bg-[#6d28d9] text-xs font-semibold text-white hover:bg-[#5b21b6]"
+          className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-full bg-slate-950 px-3.5 text-[13px] font-semibold text-white transition hover:bg-slate-800 lg:w-auto"
         >
           Book
+          <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
     </article>

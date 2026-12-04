@@ -189,6 +189,16 @@ export async function createCampaign(formData) {
       },
     });
 
+    // Affiliate: a referred client's first live campaign qualifies their referrer.
+    if (status === "ACTIVE") {
+      try {
+        const { qualifyReferralForUser } = await import("@/actions/affiliate");
+        await qualifyReferralForUser(owner.id);
+      } catch {
+        // Referral rewards must never block campaign creation.
+      }
+    }
+
     revalidateCampaignPaths();
     return { success: true, campaign };
   } catch (error) {
@@ -206,6 +216,7 @@ const publicCampaignInclude = {
       id: true,
       name: true,
       imageUrl: true,
+      companyName: true,
     },
   },
   applications: {
@@ -441,6 +452,16 @@ export async function updateCampaignStatus(formData) {
         status: status,
       },
     });
+
+    // Affiliate: a referred client's first live campaign qualifies their referrer.
+    if (status === "ACTIVE") {
+      try {
+        const { qualifyReferralForUser } = await import("@/actions/affiliate");
+        await qualifyReferralForUser(owner.id);
+      } catch {
+        // Referral rewards must never block campaign updates.
+      }
+    }
 
     revalidateCampaignPaths();
     return { success: true, campaign: updatedCampaign };

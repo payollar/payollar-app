@@ -85,6 +85,56 @@ model User {
   eventsOrganized           Event[]               @relation("EventOrganizer")
   eventProposalsSent        EventProposal[]       @relation("EventProposalsSent")
   eventPartnerships         EventPartnership[]    @relation("EventPartnerships")
+  brandReviewsReceived      BrandReview[]         @relation("BrandReviewsReceived")
+  brandReviewsGiven         BrandReview[]         @relation("BrandReviewsGiven")
+  // Creator Affiliate Program: unique code shared as /sign-up?ref=CODE
+  referralCode              String?               @unique
+  referredById              String?
+  referredBy                User?                 @relation("AffiliateParent", fields: [referredById], references: [id], onDelete: SetNull)
+  referredUsers             User[]                @relation("AffiliateParent")
+  referralsMade             Referral[]            @relation("ReferralReferrer")
+  referralReceived          Referral?             @relation("ReferralReferred")
+}
+
+/// A creator's review of a brand (client) they have worked with.
+model BrandReview {
+  id         String   @id @default(uuid())
+  brandId    String
+  brand      User     @relation("BrandReviewsReceived", fields: [brandId], references: [id], onDelete: Cascade)
+  reviewerId String
+  reviewer   User     @relation("BrandReviewsGiven", fields: [reviewerId], references: [id], onDelete: Cascade)
+  rating     Int // 1-5
+  comment    String?  @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([brandId, reviewerId]) // One review per creator per brand; editing replaces it
+  @@index([brandId, createdAt])
+}
+
+enum ReferralStatus {
+  PENDING
+  QUALIFIED
+}
+
+/// One row per referred user. Creators earn credits when the referral qualifies:
+/// a referred creator gets verified, or a referred client posts a live campaign.
+model Referral {
+  id         String         @id @default(uuid())
+  referrerId String
+  referrer   User           @relation("ReferralReferrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referredId String         @unique
+  referred   User           @relation("ReferralReferred", fields: [referredId], references: [id], onDelete: Cascade)
+  code       String // Referral code the invite arrived with
+  status     ReferralStatus @default(PENDING)
+  rewardCredits Int         @default(0) // Credits earned by the referrer on qualification
+  referredBonus Int         @default(0) // Bonus credits earned by the referred user
+  createdAt  DateTime       @default(now())
+  qualifiedAt DateTime?
+  rewardedAt  DateTime?
+
+  @@index([referrerId, createdAt])
+  @@index([referrerId, status])
 }
 
 model Notification {

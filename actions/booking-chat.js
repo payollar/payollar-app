@@ -20,6 +20,9 @@ const personSelect = {
   name: true,
   imageUrl: true,
   specialty: true,
+  // Used to link the avatar to the right public profile (creator page or brand page).
+  role: true,
+  username: true,
 };
 
 function toIso(value) {

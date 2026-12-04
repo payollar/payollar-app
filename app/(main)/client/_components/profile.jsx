@@ -23,6 +23,20 @@ import { Label } from "@/components/ui/label";
 import { updateClientProfile } from "@/actions/patient";
 import { ClientPageShell, clientCardClass } from "./client-page-shell";
 import { cn, uploadThingResultToUrl } from "@/lib/utils";
+import {
+  CREATOR_SOCIAL_PLATFORMS,
+  buildSocialUrlsFromHandles,
+  normalizeWebsiteUrl,
+  splitBrandLinks,
+} from "@/lib/creator-socials";
+
+/** Every link the form would save, in a stable order: socials first, website last. */
+function buildLinkUrls(handles, website) {
+  const urls = buildSocialUrlsFromHandles(handles);
+  const site = normalizeWebsiteUrl(website);
+  if (site) urls.push(site);
+  return urls;
+}
 
 const fieldClass =
   "h-11 rounded-xl border-slate-200 bg-white text-slate-950 shadow-none placeholder:text-slate-400 focus-visible:border-[#0055ff] focus-visible:ring-[#0055ff]/20";
@@ -56,23 +70,33 @@ export function ClientProfile({ user }) {
   const [profileImage, setProfileImage] = useState(user?.imageUrl || null);
   const [companyName, setCompanyName] = useState(user?.companyName || "");
   const [companyAbout, setCompanyAbout] = useState(user?.companyAbout || "");
+  const initialLinks = useMemo(() => splitBrandLinks(user?.portfolioUrls || []), [user?.portfolioUrls]);
+  const [socialHandles, setSocialHandles] = useState(initialLinks.handles);
+  const [website, setWebsite] = useState(initialLinks.website);
   const [isSaving, setIsSaving] = useState(false);
 
   const initialName = user?.name || "";
   const initialImage = user?.imageUrl || null;
   const initialCompany = user?.companyName || "";
   const initialAbout = user?.companyAbout || "";
+  const initialLinksKey = useMemo(
+    () => JSON.stringify(buildLinkUrls(initialLinks.handles, initialLinks.website)),
+    [initialLinks]
+  );
+  const linkUrls = useMemo(() => buildLinkUrls(socialHandles, website), [socialHandles, website]);
+  const websiteInvalid = website.trim() !== "" && !normalizeWebsiteUrl(website);
 
   const isDirty = useMemo(() => {
     return (
       fullName.trim() !== initialName.trim() ||
       companyName.trim() !== initialCompany.trim() ||
       companyAbout.trim() !== initialAbout.trim() ||
-      (profileImage || null) !== (initialImage || null)
+      (profileImage || null) !== (initialImage || null) ||
+      JSON.stringify(linkUrls) !== initialLinksKey
     );
-  }, [fullName, profileImage, companyName, companyAbout, initialName, initialImage, initialCompany, initialAbout]);
+  }, [fullName, profileImage, companyName, companyAbout, linkUrls, initialLinksKey, initialName, initialImage, initialCompany, initialAbout]);
 
-  const canSave = Boolean(fullName.trim()) && isDirty;
+  const canSave = Boolean(fullName.trim()) && isDirty && !websiteInvalid;
 
   const handleSaveProfile = async () => {
     if (!fullName.trim()) {
@@ -86,6 +110,7 @@ export function ClientProfile({ user }) {
       formData.append("name", fullName.trim());
       formData.append("companyName", companyName.trim());
       formData.append("companyAbout", companyAbout.trim());
+      formData.append("links", JSON.stringify(linkUrls));
       if (profileImage) {
         formData.append("imageUrl", profileImage);
       }
@@ -328,6 +353,56 @@ export function ClientProfile({ user }) {
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-950 outline-none placeholder:text-slate-400 focus:border-[#0055ff] focus:ring-2 focus:ring-[#0055ff]/20"
                 />
               </Field>
+            </div>
+
+            <div className="space-y-5 border-t border-slate-100 pt-5">
+              <div>
+                <p className="text-sm font-semibold text-slate-950">Links</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Shown on your public brand profile so creators can check you out. Paste a handle or a full link.
+                </p>
+              </div>
+              <Field
+                id="website"
+                label="Website"
+                hint={websiteInvalid ? undefined : "e.g. kentecoffee.com"}
+              >
+                <Input
+                  id="website"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  className={cn(fieldClass, websiteInvalid && "border-red-300 focus-visible:border-red-400 focus-visible:ring-red-200")}
+                  placeholder="https://yourcompany.com"
+                  inputMode="url"
+                  autoComplete="url"
+                  maxLength={200}
+                />
+                {websiteInvalid ? <p className="text-xs text-red-600">That doesn&apos;t look like a web address.</p> : null}
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {CREATOR_SOCIAL_PLATFORMS.map((platform) => (
+                  <Field key={platform.id} id={`social-${platform.id}`} label={platform.label}>
+                    <div className="flex">
+                      {platform.prefix ? (
+                        <span className="inline-flex h-11 items-center rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 px-3 text-sm text-slate-500">
+                          {platform.prefix}
+                        </span>
+                      ) : null}
+                      <Input
+                        id={`social-${platform.id}`}
+                        value={socialHandles[platform.id] || ""}
+                        onChange={(e) =>
+                          setSocialHandles((current) => ({ ...current, [platform.id]: e.target.value }))
+                        }
+                        className={cn(fieldClass, platform.prefix && "rounded-l-none")}
+                        placeholder={platform.placeholder}
+                        maxLength={200}
+                        autoComplete="off"
+                      />
+                    </div>
+                  </Field>
+                ))}
+              </div>
             </div>
 
             {isDirty ? (

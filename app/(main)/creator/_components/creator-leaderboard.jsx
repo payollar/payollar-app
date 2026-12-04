@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BorderBeam } from "border-beam";
 import {
   Clock3,
+  Info,
   Pencil,
   Sparkles,
   Target,
@@ -15,8 +16,8 @@ import { LeaderboardCard } from "@/components/ui/leaderboard-card";
 import { cn } from "@/lib/utils";
 import {
   CREATOR_LEADERBOARD_DEMO,
+  LEADERBOARD_WEIGHTS,
   getLeaderboardResetAt,
-  LEADERBOARD_RUNS,
   LEADERBOARD_RUN_OPTIONS,
   shapeCreatorLeaderboard,
 } from "@/lib/creator-leaderboard";
@@ -48,17 +49,24 @@ function formatCountdown(ms) {
   return `${days}d ${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m`;
 }
 
+function formatRange(date) {
+  if (!date) return null;
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
 export function CreatorLeaderboard({
   currentUserId,
   currentUserName,
   entries = CREATOR_LEADERBOARD_DEMO,
+  runs = null,
 }) {
   const [sortId, setSortId] = useState("rank");
   const [runId, setRunId] = useState("7d");
   const [countdown, setCountdown] = useState(() =>
     formatCountdown(getLeaderboardResetAt().getTime() - Date.now())
   );
-  const run = LEADERBOARD_RUNS[runId] || LEADERBOARD_RUNS["7d"];
 
   useEffect(() => {
     const tick = () => {
@@ -71,15 +79,19 @@ export function CreatorLeaderboard({
     return () => window.clearInterval(id);
   }, []);
 
+  const activeRun = runs?.[runId] || runs?.["7d"] || null;
+  const activeEntries = activeRun?.entries || entries;
+
   const board = useMemo(() => {
-    const sorted = sortEntries(entries, sortId);
+    const sorted = sortEntries(activeEntries, sortId);
     return shapeCreatorLeaderboard(sorted, { currentUserId, sortId });
-  }, [entries, sortId, currentUserId]);
+  }, [activeEntries, sortId, currentUserId]);
 
   const yourRank = board.entries.find((entry) => entry.userId === currentUserId);
   const firstName = currentUserName?.trim()?.split(/\s+/)[0] || "Creator";
   const metricLabel =
     SORTS.find((sort) => sort.id === sortId)?.label || board.metricLabel;
+  const runRange = [formatRange(activeRun?.fromDate), formatRange(activeRun?.toDate)].filter(Boolean).join(" – ");
 
   return (
     <div className="-m-3 min-h-full min-w-0 bg-[#f4f6fb] p-3 text-slate-900 md:-m-6 md:p-5">
@@ -111,8 +123,7 @@ export function CreatorLeaderboard({
                     Inside the fire
                   </h1>
                   <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/65">
-                    Seasonal board for verified Payollar creators — bookings
-                    completed, win rate, and overall score.
+                    Verified creators, ranked by real activity — completed bookings, {LEADERBOARD_WEIGHTS.CAMPAIGN_ACCEPT.toLocaleString()} pts per accepted campaign, product sales, and {LEADERBOARD_WEIGHTS.QUALIFIED_REFERRAL.toLocaleString()} pts per qualified invite.
                   </p>
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/80">
@@ -171,7 +182,7 @@ export function CreatorLeaderboard({
               <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-950">
                 {yourRank.displayValue}
               </p>
-              <p className="mt-0.5 text-xs text-slate-500">This period</p>
+              <p className="mt-0.5 text-xs text-slate-500">This window{runRange ? ` · ${runRange}` : ""}</p>
             </div>
             <div className="rounded-2xl border border-white bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
               <p className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
@@ -194,7 +205,7 @@ export function CreatorLeaderboard({
                     ? "—"
                     : yourRank.rankChange}
               </p>
-              <p className="mt-0.5 text-xs text-slate-500">Rank change</p>
+              <p className="mt-0.5 text-xs text-slate-500">Vs previous equal-length window</p>
             </div>
           </div>
         ) : null}
@@ -237,9 +248,9 @@ export function CreatorLeaderboard({
         </div>
 
         <LeaderboardCard
-          title={`${firstName}'s league · ${run.label}`}
-          fromDate={run.fromDate}
-          toDate={run.toDate}
+          title={`${firstName}'s league · ${activeRun?.label || "7D"}`}
+          fromDate={activeRun?.fromDate}
+          toDate={activeRun?.toDate}
           currentUserId={currentUserId}
           podiumRankings={board.podiumRankings}
           rankings={board.rankings}
@@ -250,6 +261,13 @@ export function CreatorLeaderboard({
           metricLabel={metricLabel}
           className="border-white bg-white text-slate-900"
         />
+
+        <p className="flex items-start gap-2 px-1 text-xs leading-relaxed text-slate-400">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            Points = completed bookings × {LEADERBOARD_WEIGHTS.COMPLETED_BOOKING.toLocaleString()} + booked × {LEADERBOARD_WEIGHTS.BOOKED_BOOKING.toLocaleString()} + product revenue + accepted campaigns × {LEADERBOARD_WEIGHTS.CAMPAIGN_ACCEPT.toLocaleString()} + qualified affiliate invites × {LEADERBOARD_WEIGHTS.QUALIFIED_REFERRAL.toLocaleString()}. Each tab filters to a real date window — activity outside the window doesn&apos;t count.
+          </span>
+        </p>
       </div>
     </div>
   );

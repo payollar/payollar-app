@@ -261,6 +261,31 @@ export async function updateClientProfile(formData) {
         : {}),
     };
 
+    // Public links (social profiles + website). Only touched when the form sends them.
+    const linksInput = formData.get("links");
+    let linkFields = {};
+    if (linksInput != null) {
+      let parsed = [];
+      try {
+        parsed = JSON.parse(String(linksInput));
+      } catch {
+        throw new Error("Links were not valid");
+      }
+      const links = [];
+      for (const item of Array.isArray(parsed) ? parsed : []) {
+        const url = String(item || "").trim().slice(0, 300);
+        if (!/^https?:\/\//i.test(url)) continue;
+        try {
+          new URL(url);
+        } catch {
+          continue;
+        }
+        if (!links.includes(url)) links.push(url);
+        if (links.length >= 10) break;
+      }
+      linkFields = { portfolioUrls: links };
+    }
+
     // Update the client profile
     const updatedClient = await db.user.update({
       where: {
@@ -270,6 +295,7 @@ export async function updateClientProfile(formData) {
         name: name.trim(),
         imageUrl: imageUrl || client.imageUrl, // Keep existing if not provided
         ...companyFields,
+        ...linkFields,
       },
     });
 

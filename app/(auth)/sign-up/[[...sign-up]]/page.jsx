@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signUp, signInWithGoogle } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Loader2, Mail, Lock, User, Eye, EyeOff } from "lucide-react";
+import { Loader2, Mail, Lock, User, Eye, EyeOff, Gift } from "lucide-react";
 import Link from "next/link";
 import { AuthSplitLayout } from "@/components/auth/auth-split-layout";
 import {
@@ -25,6 +25,13 @@ export default function SignUpPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [referralCode, setReferralCode] = useState(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = (params.get("ref") || params.get("referral") || "").trim().toUpperCase();
+    if (ref) setReferralCode(ref);
+  }, []);
 
   const getPasswordStrength = (pwd) => {
     if (!pwd) return { strength: 0, label: "", color: "" };
@@ -151,6 +158,15 @@ export default function SignUpPage() {
             </Link>
           </p>
         </div>
+
+        {referralCode ? (
+          <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+            <Gift className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            <p className="text-sm text-emerald-900">
+              <span className="font-semibold">You came with an invite.</span> Qualify (verified creator or first live campaign), then make your first booking — your bonus credits unlock right after. Invite code <span className="font-mono font-semibold">{referralCode}</span>
+            </p>
+          </div>
+        ) : null}
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">

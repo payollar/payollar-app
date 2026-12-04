@@ -4,9 +4,11 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { format, formatDistanceToNow, isPast } from "date-fns";
 import {
+  ArrowRight,
   Bell,
   Calendar,
   Eye,
+  Gift,
   Megaphone,
   MessageCircle,
   Wallet,
@@ -279,6 +281,20 @@ export function OverviewPage({
             icon={Eye}
           />
         </div>
+
+        <Link
+          href="/creator/affiliate"
+          className="group relative flex items-center gap-4 overflow-hidden rounded-2xl bg-slate-950 p-4 text-white shadow-[0_12px_30px_rgba(15,23,42,0.18)]"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/10">
+            <Gift className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold">Creator Affiliate — earn credits for invites</span>
+            <span className="mt-0.5 block text-xs text-slate-300">50 credits per verified creator you invite, 40 per client who posts a campaign.</span>
+          </span>
+          <ArrowRight className="h-4 w-4 shrink-0 transition group-hover:translate-x-0.5" />
+        </Link>
 
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(260px,0.7fr)]">
           {chartData.length > 0 ? (

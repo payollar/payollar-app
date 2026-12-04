@@ -17,6 +17,7 @@ import {
   Settings,
   HelpCircle,
   LogOut,
+  Gift,
   Wallet,
   Package,
   Trophy,
@@ -113,6 +114,11 @@ const menuItems = [
     title: "Leaderboard",
     icon: Trophy,
     href: "/creator/leaderboard",
+  },
+  {
+    title: "Affiliate",
+    icon: Gift,
+    href: "/creator/affiliate",
   },
   {
     title: "Earnings",

@@ -113,6 +113,13 @@ export async function setUserRole(formData) {
             emailError?.message || emailError
           );
         }
+        // Affiliate: link the ?ref= cookie invite so the referrer can earn on their first campaign.
+        try {
+          const { attachReferralForUser } = await import("@/actions/affiliate");
+          await attachReferralForUser(userId);
+        } catch {
+          // Never block onboarding on referral attribution.
+        }
       }
 
       revalidatePath("/");
@@ -212,6 +219,16 @@ export async function setUserRole(formData) {
           "CREATOR verification/admin email failed:",
           emailError?.message || emailError
         );
+      }
+
+      // Affiliate: link the ?ref= cookie invite so the referrer can earn on verification.
+      if (isFirstRoleAssignment) {
+        try {
+          const { attachReferralForUser } = await import("@/actions/affiliate");
+          await attachReferralForUser(userId);
+        } catch {
+          // Never block onboarding on referral attribution.
+        }
       }
 
       revalidatePath("/");

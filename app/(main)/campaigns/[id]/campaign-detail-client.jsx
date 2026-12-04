@@ -51,6 +51,20 @@ const TABS = [
 const cardClass =
   "scroll-mt-36 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.04)] sm:p-7";
 
+/** Brand avatar + name open the brand's profile when we know which client posted the campaign. */
+function BrandRow({ clientId, children }) {
+  if (!clientId) return <div className="flex items-center gap-3">{children}</div>;
+  return (
+    <Link
+      href={`/brands/${clientId}`}
+      title="View brand profile"
+      className="group flex items-center gap-3 rounded-2xl transition hover:opacity-90"
+    >
+      {children}
+    </Link>
+  );
+}
+
 function campaignHaystack(campaign) {
   return [
     campaign.title,
@@ -779,7 +793,7 @@ export function CampaignDetailClient({ campaign, creatorProfile = null }) {
               </span>
               <p className="text-sm font-semibold text-slate-900">Brand information</p>
             </div>
-            <div className="flex items-center gap-3">
+            <BrandRow clientId={campaign.client?.id}>
               <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-slate-200/80">
                 {campaign.client?.imageUrl || campaign.imageUrl ? (
                   <Image
@@ -809,7 +823,16 @@ export function CampaignDetailClient({ campaign, creatorProfile = null }) {
                   {(campaign.applicants || 0) === 1 ? "applicant" : "applicants"} so far
                 </p>
               </div>
-            </div>
+            </BrandRow>
+            {campaign.client?.id ? (
+              <Link
+                href={`/brands/${campaign.client.id}`}
+                className="mr-5 mt-4 inline-flex items-center gap-1 text-sm font-medium text-slate-950 hover:underline"
+              >
+                View brand profile
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : null}
             <Link
               href="/campaigns"
               className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-slate-950 hover:underline"

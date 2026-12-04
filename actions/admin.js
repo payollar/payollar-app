@@ -130,6 +130,16 @@ export async function updateDoctorStatus(formData) {
       meta: { status },
     });
 
+    // Affiliate: a referred creator who just verified qualifies their referrer.
+    if (status === "VERIFIED") {
+      try {
+        const { qualifyReferralForUser } = await import("@/actions/affiliate");
+        await qualifyReferralForUser(doctorId);
+      } catch {
+        // Referral rewards must never block verification.
+      }
+    }
+
     // Send verification status email
     if (doctor?.email) {
       try {

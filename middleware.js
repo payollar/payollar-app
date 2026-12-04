@@ -1,6 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
+// Keep in sync with AFFILIATE_COOKIE / AFFILIATE_COOKIE_MAX_AGE in lib/affiliate.js
+// (middleware runs on the edge and can't import the server lib cleanly).
+const AFFILIATE_COOKIE = "payollar_ref";
+const AFFILIATE_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
+
+function captureReferralCookie(req, response) {
+  if (req.nextUrl.pathname.startsWith("/api/")) return response;
+  const ref = req.nextUrl.searchParams.get("ref");
+  if (!ref) return response;
+  const code = String(ref).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+  if (code.length < 4 || code.length > 20) return response;
+  // Last click wins; the server only attaches it once, after onboarding.
+  response.cookies.set(AFFILIATE_COOKIE, code, {
+    maxAge: AFFILIATE_COOKIE_MAX_AGE,
+    path: "/",
+    sameSite: "lax",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+  });
+  return response;
+}
+
 const isProtectedRoute = (pathname) => {
   const protectedPaths = [
     "/talents",
@@ -13,6 +35,7 @@ const isProtectedRoute = (pathname) => {
     "/appointments",
     "/messages",
     "/campaigns",
+    "/brands",
     "/media",
     "/products",
   ];
@@ -70,14 +93,14 @@ export async function middleware(req) {
     pathname === "/help" ||
     pathname === "/contact-support"
   ) {
-    return nextWithPathname(req);
+    return captureReferralCookie(req, nextWithPathname(req));
   }
 
   // Allow public routes without authentication
   if (isPublicRoute(pathname)) {
     // For API routes, always allow them through without redirects
     if (pathname.startsWith("/api/")) {
-      return nextWithPathname(req);
+      return captureReferralCookie(req, nextWithPathname(req));
     }
 
     // For non-API public routes, check if user is already authenticated
@@ -88,17 +111,20 @@ export async function middleware(req) {
         pathname.startsWith("/media-agency/sign-in") ||
         pathname.startsWith("/media-agency/sign-up")
       ) {
-        return withPathname(
+        return captureReferralCookie(
           req,
-          NextResponse.redirect(new URL("/media-agency", req.url))
+          withPathname(
+            req,
+            NextResponse.redirect(new URL("/media-agency", req.url))
+          )
         );
       }
       // If user is already signed in, redirect based on their role
       // We'll let the client-side handle the role check for better UX
       // For now, redirect to home - the app will handle role-based routing
-      return withPathname(req, NextResponse.redirect(new URL("/", req.url)));
+      return captureReferralCookie(req, withPathname(req, NextResponse.redirect(new URL("/", req.url))));
     }
-    return nextWithPathname(req);
+    return captureReferralCookie(req, nextWithPathname(req));
   }
 
   // Check Better Auth session cookie (Edge Runtime compatible)
@@ -116,10 +142,10 @@ export async function middleware(req) {
       req.url
     );
     signInUrl.searchParams.set("redirect_url", pathname);
-    return withPathname(req, NextResponse.redirect(signInUrl));
+    return captureReferralCookie(req, withPathname(req, NextResponse.redirect(signInUrl)));
   }
 
-  return nextWithPathname(req);
+  return captureReferralCookie(req, nextWithPathname(req));
 }
 
 export const config = {
