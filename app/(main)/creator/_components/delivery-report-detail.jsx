@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
@@ -13,6 +13,7 @@ import {
   FileText,
   Loader2,
   Plus,
+  RefreshCw,
   Trash2,
   Undo2,
   Upload,
@@ -20,6 +21,8 @@ import {
 import { toast } from "sonner";
 import { UploadButton } from "@uploadthing/react";
 import {
+  enrichDeliveryReportPostUrl,
+  refreshDeliveryReportMetrics,
   saveDeliveryReportDraft,
   submitDeliveryReport,
   withdrawDeliveryReport,
@@ -32,8 +35,10 @@ import {
   checklistProgress,
   formatMetricTargetsSummary,
   hasMetricTargets,
+  isSocialMetricPlatform,
   metricsPayloadFromProofEntries,
   proofEntriesFromReport,
+  proofEntryHasMetrics,
   reportStatusMeta,
 } from "@/lib/delivery-report-ui";
 import {
@@ -45,8 +50,23 @@ import { cn } from "@/lib/utils";
 import { ClientExpectationsPanel } from "@/components/reports/client-expectations-panel";
 import { CreatorPageShell, creatorCardClass } from "./creator-page-shell";
 
-/** Creators enter actuals against client targets later — hidden for now. */
-const SHOW_PROOF_LINK_METRICS = false;
+function canShowProofMetrics(platform) {
+  return isSocialMetricPlatform(platform);
+}
+
+function metricDisplayValue(value) {
+  if (value === "" || value == null) return "";
+  return value;
+}
+
+function formatExtractedAt(value) {
+  if (!value) return null;
+  try {
+    return format(new Date(value), "MMM d, h:mm a");
+  } catch {
+    return null;
+  }
+}
 
 function parseUploadFiles(res) {
   const rows = Array.isArray(res) ? res : res ? [res] : [];
@@ -95,6 +115,9 @@ export function CreatorDeliveryReportDetail({ report: initial }) {
   const [proofFiles, setProofFiles] = useState(initial.proofFiles || []);
   const [proofNotes, setProofNotes] = useState(initial.proofNotes || "");
   const [pending, startTransition] = useTransition();
+  const [enrichingIndex, setEnrichingIndex] = useState(null);
+  const [refreshingMetrics, setRefreshingMetrics] = useState(false);
+  const enrichCacheRef = useRef(new Map()); // index -> last enriched url
 
   const locked = report.status === "APPROVED";
   const submitted = report.status === "SUBMITTED";
@@ -135,6 +158,106 @@ export function CreatorDeliveryReportDetail({ report: initial }) {
     setProofEntries((prev) =>
       prev.map((entry, i) => (i === index ? { ...entry, ...patch } : entry))
     );
+  };
+
+  const enrichProofUrl = async (
+    index,
+    rawUrl,
+    { force = false, quiet = false } = {}
+  ) => {
+    const url = String(rawUrl || "").trim();
+    const platform = platformFromUrl(url);
+    if (!canShowProofMetrics(platform)) return;
+
+    if (!force && enrichCacheRef.current.get(index) === url) return;
+    if (!force && enrichingIndex === index) return;
+
+    setEnrichingIndex(index);
+    try {
+      const { meta } = await enrichDeliveryReportPostUrl(url);
+      enrichCacheRef.current.set(index, meta.postUrl || url);
+      updateProofEntry(index, {
+        url: meta.postUrl || url,
+        views: metricDisplayValue(meta.views),
+        likes: metricDisplayValue(meta.likes),
+        comments: metricDisplayValue(meta.comments),
+        shares: metricDisplayValue(meta.shares),
+        reach: metricDisplayValue(meta.reach),
+        platform: meta.platform,
+        platformLabel: meta.platformLabel,
+        title: meta.title,
+        source: meta.source,
+        extractedAt: meta.extractedAt,
+      });
+      const gotStats =
+        meta.views != null || meta.likes != null || meta.comments != null;
+      if (gotStats) {
+        if (platform === "instagram" && meta.views == null && meta.likes != null) {
+          toast.success(
+            "Pulled likes — Instagram hid public views for this reel"
+          );
+        } else {
+          toast.success(
+            meta.views != null
+              ? "Pulled views and engagement from the post"
+              : "Pulled engagement from the post"
+          );
+        }
+      } else if (!quiet) {
+        // Auto-retry once — Instagram often rate-limits the first signed-out hit.
+        if (!force) {
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          return enrichProofUrl(index, meta.postUrl || url, {
+            force: true,
+            quiet: false,
+          });
+        }
+        toast.message(
+          platform === "instagram"
+            ? "Instagram blocked the lookup — tap refresh in a few seconds"
+            : "Couldn’t pull public stats yet — tap refresh to retry"
+        );
+      }
+    } catch (error) {
+      if (!quiet) toast.error(error.message || "Could not fetch post stats");
+    } finally {
+      setEnrichingIndex(null);
+    }
+  };
+
+  const onRefreshMetrics = () => {
+    setRefreshingMetrics(true);
+    startTransition(async () => {
+      try {
+        // Persist current form links first, then force a public re-pull.
+        await saveDeliveryReportDraft(report.id, payload());
+        const result = await refreshDeliveryReportMetrics(report.id, {
+          entries: proofEntries,
+        });
+        syncReport(result.report);
+        enrichCacheRef.current = new Map();
+        if (result.skipped) {
+          toast.message("No social proof links to refresh");
+        } else if (result.withViews > 0) {
+          toast.success(
+            `Updated stats on ${result.withViews} link${
+              result.withViews === 1 ? "" : "s"
+            }`
+          );
+        } else if (result.withEngagement > 0) {
+          toast.success("Updated engagement stats");
+        } else {
+          toast.message(
+            "Refreshed — public views were unavailable for some links"
+          );
+        }
+        router.refresh();
+      } catch (error) {
+        toast.error(error.message || "Could not refresh metrics");
+      } finally {
+        setRefreshingMetrics(false);
+      }
+    });
   };
 
   const onSave = () => {
@@ -522,19 +645,45 @@ export function CreatorDeliveryReportDetail({ report: initial }) {
         </div>
 
         <div className="space-y-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Links
-            </p>
-            <p className="mt-1 text-sm text-slate-500">
-              Add post, Drive, or portfolio links for the client to open.
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Links
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                Paste a post URL to auto-pull public stats. YouTube includes
+                views/likes/comments; Instagram likes usually pull, views only
+                when Instagram exposes them.
+              </p>
+            </div>
+            {editable &&
+            proofEntries.some((entry) =>
+              canShowProofMetrics(platformFromUrl(entry.url))
+            ) ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                disabled={pending || refreshingMetrics || enrichingIndex != null}
+                onClick={onRefreshMetrics}
+              >
+                {refreshingMetrics ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                Refresh stats
+              </Button>
+            ) : null}
           </div>
           {proofEntries.map((entry, index) => {
             const platform = platformFromUrl(entry.url);
+            const showMetrics = canShowProofMetrics(platform);
+            const isEnriching = enrichingIndex === index;
             if (!editable && entry.url) {
               const hasMetrics =
-                SHOW_PROOF_LINK_METRICS &&
+                showMetrics &&
                 PROOF_METRIC_FIELDS.some(
                   ([key]) => entry[key] !== "" && entry[key] != null
                 );
@@ -595,12 +744,56 @@ export function CreatorDeliveryReportDetail({ report: initial }) {
                     ) : null}
                     <Input
                       value={entry.url}
-                      disabled={!editable}
-                      placeholder="https://instagram.com/… or Drive / portfolio link"
+                      disabled={!editable || isEnriching}
+                      placeholder="https://instagram.com/reel/… or youtube.com/watch?v=…"
                       className={cn("h-11 rounded-xl bg-white", platform && "pl-10")}
-                      onChange={(e) => updateProofEntry(index, { url: e.target.value })}
+                      onChange={(e) => {
+                        const nextUrl = e.target.value;
+                        updateProofEntry(index, { url: nextUrl });
+                        if (enrichCacheRef.current.get(index) !== nextUrl.trim()) {
+                          enrichCacheRef.current.delete(index);
+                        }
+                      }}
+                      onBlur={(e) =>
+                        enrichProofUrl(index, e.target.value, { quiet: true })
+                      }
+                      onPaste={(e) => {
+                        const pasted = e.clipboardData?.getData("text");
+                        if (!pasted) return;
+                        window.setTimeout(
+                          () =>
+                            enrichProofUrl(index, pasted, {
+                              force: true,
+                              quiet: false,
+                            }),
+                          0
+                        );
+                      }}
                     />
                   </div>
+                  {editable && showMetrics ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-11 w-11 shrink-0 rounded-xl"
+                      disabled={isEnriching || !entry.url.trim()}
+                      onClick={() =>
+                        enrichProofUrl(index, entry.url, {
+                          force: true,
+                          quiet: false,
+                        })
+                      }
+                      title="Pull public stats"
+                      aria-label="Pull public stats"
+                    >
+                      {isEnriching ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-4 w-4" />
+                      )}
+                    </Button>
+                  ) : null}
                   {editable ? (
                     <Button
                       type="button"
@@ -619,15 +812,25 @@ export function CreatorDeliveryReportDetail({ report: initial }) {
                     </Button>
                   ) : null}
                 </div>
-                {SHOW_PROOF_LINK_METRICS && platform ? (
+                {showMetrics ? (
                   <div className="space-y-2">
-                    <p className="text-xs font-medium text-slate-500">
-                      {socialPlatformLabel(platform)} results
-                      <span className="font-normal text-slate-400">
-                        {" "}
-                        · enter from analytics
-                      </span>
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-slate-500">
+                        {socialPlatformLabel(platform)} results
+                        <span className="font-normal text-slate-400">
+                          {isEnriching
+                            ? " · fetching public stats…"
+                            : proofEntryHasMetrics(entry)
+                              ? " · public lookup"
+                              : " · auto-fill when available"}
+                        </span>
+                      </p>
+                      {formatExtractedAt(entry.extractedAt) ? (
+                        <p className="text-[11px] text-slate-400">
+                          Updated {formatExtractedAt(entry.extractedAt)}
+                        </p>
+                      ) : null}
+                    </div>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                       {PROOF_METRIC_FIELDS.map(([key, label]) => {
                         const target = metricTargets?.[key];
@@ -646,9 +849,9 @@ export function CreatorDeliveryReportDetail({ report: initial }) {
                               type="number"
                               min="0"
                               inputMode="numeric"
-                              disabled={!editable}
+                              disabled={!editable || isEnriching}
                               value={entry[key] ?? ""}
-                              placeholder="0"
+                              placeholder="—"
                               className="h-10 rounded-xl bg-white"
                               onChange={(e) =>
                                 updateProofEntry(index, { [key]: e.target.value })

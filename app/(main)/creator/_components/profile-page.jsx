@@ -656,9 +656,9 @@ export function ProfilePage({ user, availabilitySlots = [], socialConnections = 
   return (
     <div className="-m-3 min-h-full min-w-0 bg-[#f4f6fb] p-3 text-slate-900 md:-m-6 md:p-5 lg:flex lg:h-[calc(100%+2.5rem)] lg:flex-col lg:overflow-hidden">
       <div className="mx-auto w-full max-w-6xl lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-        <div className="rounded-[1.25rem] border border-white bg-white shadow-[0_16px_48px_rgba(15,23,42,0.06)] sm:rounded-[1.75rem] lg:grid lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:grid-cols-[15.5rem_minmax(0,1fr)]">
-          {/* Identity + tabs: compact row on mobile, rail on desktop */}
-          <aside className="shrink-0 border-b border-slate-100 bg-[#fafafa] px-4 py-3 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-5 lg:py-6">
+        <div className="rounded-[1.25rem] border border-slate-200/90 bg-white shadow-[0_16px_48px_rgba(15,23,42,0.06)] sm:rounded-[1.75rem] lg:grid lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+          {/* Identity + tabs: sticky on mobile so menus stay visible while scrolling */}
+          <aside className="sticky top-0 z-20 shrink-0 rounded-t-[1.25rem] border-b border-slate-200 bg-[#fafafa]/95 px-4 py-3 shadow-[0_8px_20px_rgba(15,23,42,0.04)] backdrop-blur-md supports-[backdrop-filter]:bg-[#fafafa]/90 sm:rounded-t-[1.75rem] lg:static lg:rounded-none lg:overflow-y-auto lg:border-b-0 lg:border-r lg:border-slate-200 lg:px-5 lg:py-6 lg:shadow-none lg:backdrop-blur-none">
             <div className="flex items-center gap-3 lg:flex-col lg:text-center">
               <div className="relative shrink-0">
                 <div className="relative h-14 w-14 overflow-hidden rounded-full bg-[#e8f0ff] ring-2 ring-white lg:h-24 lg:w-24 lg:ring-4">
@@ -717,7 +717,7 @@ export function ProfilePage({ user, availabilitySlots = [], socialConnections = 
               ) : null}
             </div>
 
-            <nav className="mt-3 -mx-1 flex gap-1 overflow-x-auto pb-0.5 lg:mx-0 lg:mt-5 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0">
+            <nav className="mt-3 grid grid-cols-3 gap-1.5 lg:mt-5 lg:flex lg:flex-col lg:gap-1">
               {NAV.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -733,7 +733,7 @@ export function ProfilePage({ user, availabilitySlots = [], socialConnections = 
                     type="button"
                     onClick={() => setActiveTab(item.id)}
                     className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition lg:w-full lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-left lg:text-sm lg:font-medium",
+                      "inline-flex min-w-0 items-center justify-center gap-1 rounded-full px-2 py-2 text-[11px] font-semibold transition sm:gap-1.5 sm:px-3 sm:text-xs lg:w-full lg:justify-start lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-left lg:text-sm lg:font-medium",
                       active
                         ? "bg-[#0055ff] text-white lg:bg-[#e8f0ff] lg:text-[#0055ff]"
                         : "bg-white text-slate-600 ring-1 ring-slate-200 lg:bg-transparent lg:text-slate-600 lg:ring-0 lg:hover:bg-white lg:hover:text-slate-950"
@@ -741,11 +741,11 @@ export function ProfilePage({ user, availabilitySlots = [], socialConnections = 
                   >
                     <Icon
                       className={cn(
-                        "h-3.5 w-3.5 lg:h-4 lg:w-4",
+                        "h-3.5 w-3.5 shrink-0 lg:h-4 lg:w-4",
                         active ? "text-white lg:text-[#0055ff]" : "text-slate-400"
                       )}
                     />
-                    <span className="lg:hidden">{shortLabel}</span>
+                    <span className="truncate lg:hidden">{shortLabel}</span>
                     <span className="hidden lg:inline">{item.label}</span>
                   </button>
                 );

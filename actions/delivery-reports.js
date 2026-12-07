@@ -5,9 +5,13 @@ import { db } from "@/lib/prisma";
 import { getAuthUserId } from "@/lib/getAuthUserId";
 import {
   buildChecklistFromDeliverables,
-  extractSocialPostMeta,
   isSocialCampaignCategory,
 } from "@/lib/social-metrics";
+import {
+  autofillMissingSocialMetrics,
+  enrichProofEntryFromUrl,
+  refreshDeliveryReportMetricsForId,
+} from "@/lib/delivery-report-metrics-refresh";
 import { checklistLabelsFromBrief } from "@/lib/booking-brief";
 import { encodeReportMessagePayload } from "@/lib/booking-report-message";
 import { ensureBookingConversation } from "@/lib/booking-chat";
@@ -577,7 +581,7 @@ export async function submitDeliveryReport(reportId, payload = {}) {
   const proofFiles = normalizeProofFiles(
     payload.proofFiles !== undefined ? payload.proofFiles : report.proofFiles
   );
-  const metrics = mergeMetricsPreservingTargets(payload.metrics, report.metrics);
+  let metrics = mergeMetricsPreservingTargets(payload.metrics, report.metrics);
   const proofNotes =
     payload.proofNotes !== undefined
       ? String(payload.proofNotes || "").trim() || null
@@ -591,11 +595,24 @@ export async function submitDeliveryReport(reportId, payload = {}) {
     throw new Error("Add a proof link or uploaded file before submitting");
   }
 
+  // Best-effort: fill any missing public views/likes before the client sees it.
+  try {
+    metrics = await autofillMissingSocialMetrics(metrics);
+  } catch (error) {
+    console.error("submit autofill social metrics:", error);
+  }
+
+  const enrichedLinks = Array.isArray(metrics?.entries)
+    ? metrics.entries.map((entry) => entry?.url).filter(Boolean)
+    : [];
+  const nextProofLinks =
+    enrichedLinks.length > 0 ? enrichedLinks.slice(0, 12) : proofLinks;
+
   const updated = await db.deliveryReport.update({
     where: { id: reportId },
     data: {
       checklist,
-      proofLinks,
+      proofLinks: nextProofLinks,
       proofFiles,
       proofNotes,
       metrics,
@@ -776,12 +793,80 @@ export async function reviewDeliveryReport(reportId, { decision, feedback } = {}
   return { report: serializeReport(updated) };
 }
 
-/** Detect platform / oEmbed title from a pasted social URL. */
+/** Detect platform + public engagement from a pasted social URL. */
 export async function enrichDeliveryReportPostUrl(url) {
   const user = await requireUser();
-  if (user.role !== "CREATOR") throw new Error("Creator account required");
-  const meta = await extractSocialPostMeta(url);
-  return { meta };
+  if (user.role !== "CREATOR" && user.role !== "CLIENT") {
+    throw new Error("Unauthorized");
+  }
+  const meta = await enrichProofEntryFromUrl(url);
+  return {
+    meta: {
+      postUrl: meta.url,
+      platform: meta.platform,
+      platformLabel: meta.platformLabel,
+      title: meta.title || null,
+      views: meta.views,
+      likes: meta.likes,
+      comments: meta.comments,
+      shares: meta.shares,
+      reach: meta.reach,
+      source: meta.source || "manual",
+      extractedAt: meta.extractedAt || new Date().toISOString(),
+    },
+  };
+}
+
+/**
+ * Re-pull public views/likes for every social proof URL on a report and save.
+ * Creators (draft/revision) or clients (submitted/approved) can refresh.
+ * Pass `entries` from the form so unsaved draft links are included.
+ */
+export async function refreshDeliveryReportMetrics(reportId, payload = {}) {
+  const user = await requireUser();
+  const report = await db.deliveryReport.findUnique({
+    where: { id: reportId },
+    select: {
+      id: true,
+      creatorId: true,
+      clientId: true,
+      status: true,
+    },
+  });
+  if (!report) throw new Error("Report not found");
+
+  const isCreator = report.creatorId === user.id;
+  const isClient = report.clientId === user.id;
+  if (!isCreator && !isClient) throw new Error("Unauthorized");
+  if (report.status === "APPROVED" && isCreator) {
+    throw new Error("Approved reports are locked");
+  }
+  if (report.status === "SUBMITTED" && isCreator) {
+    throw new Error("Withdraw the report before editing stats");
+  }
+
+  const result = await refreshDeliveryReportMetricsForId(reportId, {
+    keepManual: true,
+    force: true,
+    entries: Array.isArray(payload.entries) ? payload.entries : undefined,
+  });
+  if (!result.success) {
+    throw new Error(result.error || "Could not refresh metrics");
+  }
+
+  revalidateReportPaths(reportId);
+  return {
+    report: serializeReport(
+      await db.deliveryReport.findUnique({
+        where: { id: reportId },
+        include: reportInclude,
+      })
+    ),
+    refreshed: result.refreshed,
+    withViews: result.withViews,
+    withEngagement: result.withEngagement,
+    skipped: Boolean(result.skipped),
+  };
 }
 
 /**

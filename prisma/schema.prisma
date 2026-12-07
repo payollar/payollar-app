@@ -108,6 +108,8 @@ model SocialConnection {
   profileUrl        String?
   followerCount     Int?
   followingCount    Int?
+  /// Lifetime / channel views when the platform exposes them (YouTube today).
+  viewCount         Int?
   hiddenFollowers   Boolean   @default(false)
   verified          Boolean   @default(false) // true when linked via OAuth
   accessToken       String?

@@ -18,12 +18,14 @@ import {
   Loader2,
   MessageCircle,
   Plus,
+  RefreshCw,
   RotateCcw,
   Target,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  refreshDeliveryReportMetrics,
   reviewDeliveryReport,
   updateDeliveryReportChecklist,
   updateDeliveryReportMetricTargets,
@@ -442,9 +444,16 @@ export function ClientDeliveryReportDetail({ report: initial }) {
 
             {showActuals ? (
               <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Reported results
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                    Reported results
+                  </p>
+                  {actuals.source && actuals.source !== "manual" ? (
+                    <p className="text-[11px] text-slate-400">
+                      Source · {actuals.source}
+                    </p>
+                  ) : null}
+                </div>
                 <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
                   {PROOF_METRIC_FIELDS.map(([key, label]) => {
                     const actual = actuals[key];
@@ -472,6 +481,7 @@ export function ClientDeliveryReportDetail({ report: initial }) {
                             )}
                           >
                             Target {Number(target).toLocaleString()}
+                            {met ? " · met" : ""}
                           </p>
                         ) : null}
                       </div>
@@ -654,7 +664,66 @@ export function ClientDeliveryReportDetail({ report: initial }) {
 
           {showProofSection ? (
             <section className={cn(clientCardClass, "space-y-3 p-4 sm:p-5")}>
-              <h2 className="text-base font-semibold text-slate-950">Proof</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-950">Proof</h2>
+                  {report.metrics?.extractedAt ? (
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Stats updated{" "}
+                      {format(new Date(report.metrics.extractedAt), "MMM d, h:mm a")}
+                    </p>
+                  ) : null}
+                </div>
+                {(canReview || report.status === "APPROVED") &&
+                proofEntries.some((entry) => {
+                  const platform = platformFromUrl(entry.url);
+                  return (
+                    platform &&
+                    ["instagram", "tiktok", "youtube", "x", "facebook"].includes(
+                      platform
+                    )
+                  );
+                }) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full"
+                    disabled={pending}
+                    onClick={() => {
+                      startTransition(async () => {
+                        try {
+                          const result = await refreshDeliveryReportMetrics(
+                            report.id
+                          );
+                          setReport(result.report);
+                          if (result.withViews > 0) {
+                            toast.success("Updated public post stats");
+                          } else if (result.withEngagement > 0) {
+                            toast.success("Updated engagement stats");
+                          } else {
+                            toast.message(
+                              "Refreshed — public views were unavailable for some links"
+                            );
+                          }
+                          router.refresh();
+                        } catch (error) {
+                          toast.error(
+                            error.message || "Could not refresh metrics"
+                          );
+                        }
+                      });
+                    }}
+                  >
+                    {pending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    Refresh stats
+                  </Button>
+                ) : null}
+              </div>
               <ProofBody
                 proofFiles={proofFiles}
                 proofEntries={proofEntries}
