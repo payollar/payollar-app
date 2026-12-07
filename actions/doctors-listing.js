@@ -25,6 +25,18 @@ const talentCardInclude = {
     orderBy: { rate: "asc" },
     take: 1,
   },
+  socialConnections: {
+    where: {
+      status: "active",
+      followerCount: { not: null },
+    },
+    select: {
+      platform: true,
+      followerCount: true,
+      hiddenFollowers: true,
+      handle: true,
+    },
+  },
   _count: {
     select: {
       creatorAppointments: {

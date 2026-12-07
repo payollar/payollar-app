@@ -15,6 +15,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { UploadButton } from "@uploadthing/react";
 import {
   Check,
@@ -36,6 +42,7 @@ import {
   User,
   Pencil,
   Plus,
+  RefreshCw,
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -58,8 +65,17 @@ import {
   normalizeSocialHandle,
   parseSocialHandlesFromUrls,
   socialHandleToUrl,
-  socialLinksForDisplay,
 } from "@/lib/creator-socials";
+import { socialLinksWithFollowers } from "@/lib/social-stats";
+import { formatFollowerCount } from "@/lib/campaign-followers";
+import {
+  syncYouTubeStats,
+  syncTikTokStats,
+  syncInstagramStats,
+  syncFacebookStats,
+  syncXStats,
+  syncLinkedInStats,
+} from "@/actions/social-stats";
 
 function XIcon({ className }) {
   return (
@@ -107,7 +123,7 @@ function portfolioHost(url) {
   }
 }
 
-export function ProfilePage({ user, availabilitySlots = [] }) {
+export function ProfilePage({ user, availabilitySlots = [], socialConnections = [] }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("profile");
   const [copied, setCopied] = useState(false);
@@ -131,6 +147,8 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
   const [socialDraftHandle, setSocialDraftHandle] = useState("");
   const [portfolioUrls, setPortfolioUrls] = useState(initialSocial.otherUrls);
   const [newPortfolioUrl, setNewPortfolioUrl] = useState("");
+  const [connections, setConnections] = useState(socialConnections);
+  const [syncingPlatform, setSyncingPlatform] = useState("");
   const [skills, setSkills] = useState([]);
   const [newSkill, setNewSkill] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -145,9 +163,20 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
 
   const { firstName, lastName } = useMemo(() => splitName(fullName), [fullName]);
   const socialPreviewLinks = useMemo(
-    () => socialLinksForDisplay(socialHandles),
-    [socialHandles]
+    () => socialLinksWithFollowers(socialHandles, connections),
+    [socialHandles, connections]
   );
+  const connectionMap = useMemo(() => {
+    const map = {};
+    for (const row of connections || []) {
+      if (row?.platform) map[row.platform] = row;
+    }
+    return map;
+  }, [connections]);
+
+  useEffect(() => {
+    setConnections(socialConnections || []);
+  }, [socialConnections]);
 
   useEffect(() => {
     if (user?.id && typeof window !== "undefined") {
@@ -443,6 +472,24 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
         body: formData,
       });
       if (!response.ok) throw new Error("Failed to update profile");
+      const payload = await response.json().catch(() => ({}));
+      setConnections((prev) => {
+        let next = prev || [];
+        for (const key of [
+          "youtubeSync",
+          "tiktokSync",
+          "instagramSync",
+          "facebookSync",
+          "xSync",
+          "linkedinSync",
+        ]) {
+          const connection = payload?.[key]?.connection;
+          if (!connection?.platform) continue;
+          next = next.filter((row) => row.platform !== connection.platform);
+          next = [...next, connection];
+        }
+        return next;
+      });
       toast.success("Profile updated successfully!");
       router.refresh();
     } catch (error) {
@@ -450,6 +497,74 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
       toast.error(error.message || "Failed to update profile");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const applyConnectionResult = (platform, result) => {
+    if (!result?.connection) return;
+    setConnections((prev) => {
+      const rest = (prev || []).filter((row) => row.platform !== platform);
+      return [...rest, result.connection];
+    });
+  };
+
+  const SYNCABLE = {
+    youtube: {
+      label: "YouTube",
+      unit: "subscribers",
+      sync: syncYouTubeStats,
+    },
+    tiktok: { label: "TikTok", unit: "followers", sync: syncTikTokStats },
+    instagram: {
+      label: "Instagram",
+      unit: "followers",
+      sync: syncInstagramStats,
+    },
+    facebook: {
+      label: "Facebook",
+      unit: "followers",
+      sync: syncFacebookStats,
+    },
+    x: { label: "X", unit: "followers", sync: syncXStats },
+    linkedin: {
+      label: "LinkedIn",
+      unit: "followers",
+      sync: syncLinkedInStats,
+    },
+  };
+
+  const handleSyncPlatform = async (platformId) => {
+    const config = SYNCABLE[platformId];
+    if (!config) return;
+    if (!socialHandles[platformId]) {
+      toast.error(`Add a ${config.label} handle first, then save your profile`);
+      return;
+    }
+    setSyncingPlatform(platformId);
+    try {
+      const result = await config.sync();
+      applyConnectionResult(platformId, result);
+      if (result?.success && !result?.skipped) {
+        const count = formatFollowerCount(result.connection?.followerCount);
+        toast.success(
+          count
+            ? `${config.label} synced · ${count} ${config.unit}`
+            : result.connection?.hiddenFollowers
+              ? `${config.label} synced · count is hidden`
+              : `${config.label} synced`
+        );
+      } else if (result?.skipped) {
+        toast.message(
+          `Save your profile with a ${config.label} handle, then sync`
+        );
+      } else {
+        toast.error(result?.error || `${config.label} sync failed`);
+      }
+      router.refresh();
+    } catch (error) {
+      toast.error(error.message || `${config.label} sync failed`);
+    } finally {
+      setSyncingPlatform("");
     }
   };
 
@@ -539,14 +654,14 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
         : "Availability";
 
   return (
-    <div className="-m-3 flex h-[calc(100%+1.5rem)] min-h-0 min-w-0 flex-col overflow-hidden bg-[#f4f6fb] p-3 text-slate-900 md:-m-6 md:h-[calc(100%+2.5rem)] md:p-5">
-      <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col">
-        <div className="grid min-h-0 flex-1 overflow-hidden rounded-[1.75rem] border border-white bg-white shadow-[0_16px_48px_rgba(15,23,42,0.06)] lg:grid-cols-[15.5rem_minmax(0,1fr)]">
-          {/* Left rail */}
-          <aside className="shrink-0 border-b border-slate-100 bg-[#fafafa] px-5 py-5 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:py-6">
-            <div className="flex flex-col items-center text-center">
-              <div className="relative">
-                <div className="relative h-[5.5rem] w-[5.5rem] overflow-hidden rounded-full bg-[#e8f0ff] ring-4 ring-white sm:h-24 sm:w-24">
+    <div className="-m-3 min-h-full min-w-0 bg-[#f4f6fb] p-3 text-slate-900 md:-m-6 md:p-5 lg:flex lg:h-[calc(100%+2.5rem)] lg:flex-col lg:overflow-hidden">
+      <div className="mx-auto w-full max-w-6xl lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+        <div className="rounded-[1.25rem] border border-white bg-white shadow-[0_16px_48px_rgba(15,23,42,0.06)] sm:rounded-[1.75rem] lg:grid lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+          {/* Identity + tabs: compact row on mobile, rail on desktop */}
+          <aside className="shrink-0 border-b border-slate-100 bg-[#fafafa] px-4 py-3 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-5 lg:py-6">
+            <div className="flex items-center gap-3 lg:flex-col lg:text-center">
+              <div className="relative shrink-0">
+                <div className="relative h-14 w-14 overflow-hidden rounded-full bg-[#e8f0ff] ring-2 ring-white lg:h-24 lg:w-24 lg:ring-4">
                   {profileImage ? (
                     <Image
                       src={profileImage}
@@ -556,18 +671,20 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                       unoptimized={profileImage?.startsWith("http")}
                     />
                   ) : (
-                    <span className="flex h-full w-full items-center justify-center text-2xl font-semibold text-[#0055ff]">
+                    <span className="flex h-full w-full items-center justify-center text-lg font-semibold text-[#0055ff] lg:text-2xl">
                       {(fullName || "U").charAt(0).toUpperCase()}
                     </span>
                   )}
                 </div>
-                <div className="absolute bottom-0 right-0">
+                <div className="absolute -bottom-0.5 -right-0.5 lg:bottom-0 lg:right-0">
                   <div className="relative">
                     <UploadButton
                       endpoint="profileImage"
                       onClientUploadComplete={handleUploadComplete}
                       onUploadError={(error) => {
-                        toast.error(`Upload failed: ${error.message || "Please try again."}`);
+                        toast.error(
+                          `Upload failed: ${error.message || "Please try again."}`
+                        );
                       }}
                       appearance={{
                         button:
@@ -580,32 +697,56 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                   </div>
                 </div>
               </div>
-              <h2 className="mt-3 text-base font-semibold tracking-tight text-slate-950">
-                {fullName || "Your Name"}
-              </h2>
-              <p className="mt-0.5 text-sm text-slate-500">
-                {professionalTitle || "Creator"}
-              </p>
+              <div className="min-w-0 flex-1 lg:mt-3 lg:flex-none">
+                <h2 className="truncate text-base font-semibold tracking-tight text-slate-950">
+                  {fullName || "Your Name"}
+                </h2>
+                <p className="truncate text-sm text-slate-500 lg:mt-0.5">
+                  {professionalTitle || "Creator"}
+                </p>
+              </div>
+              {publicProfileUrl ? (
+                <Link
+                  href={publicProfileUrl}
+                  target="_blank"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 lg:hidden"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  View
+                </Link>
+              ) : null}
             </div>
 
-            <nav className="mt-5 space-y-1">
+            <nav className="mt-3 -mx-1 flex gap-1 overflow-x-auto pb-0.5 lg:mx-0 lg:mt-5 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0">
               {NAV.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
+                const shortLabel =
+                  item.id === "profile"
+                    ? "Personal"
+                    : item.id === "public"
+                      ? "Public"
+                      : "Availability";
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
                     className={cn(
-                      "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition",
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition lg:w-full lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-left lg:text-sm lg:font-medium",
                       active
-                        ? "bg-[#e8f0ff] text-[#0055ff]"
-                        : "text-slate-600 hover:bg-white hover:text-slate-950"
+                        ? "bg-[#0055ff] text-white lg:bg-[#e8f0ff] lg:text-[#0055ff]"
+                        : "bg-white text-slate-600 ring-1 ring-slate-200 lg:bg-transparent lg:text-slate-600 lg:ring-0 lg:hover:bg-white lg:hover:text-slate-950"
                     )}
                   >
-                    <Icon className={cn("h-4 w-4", active ? "text-[#0055ff]" : "text-slate-400")} />
-                    {item.label}
+                    <Icon
+                      className={cn(
+                        "h-3.5 w-3.5 lg:h-4 lg:w-4",
+                        active ? "text-white lg:text-[#0055ff]" : "text-slate-400"
+                      )}
+                    />
+                    <span className="lg:hidden">{shortLabel}</span>
+                    <span className="hidden lg:inline">{item.label}</span>
                   </button>
                 );
               })}
@@ -613,8 +754,8 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
           </aside>
 
           {/* Main panel */}
-          <section className="flex min-h-0 min-w-0 flex-col">
-            <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-7">
+          <section className="flex min-w-0 flex-col lg:min-h-0">
+            <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-7 sm:py-4">
               <div className="min-w-0">
                 <h1 className="text-lg font-semibold tracking-tight text-slate-950 sm:text-xl">
                   {sectionTitle}
@@ -631,7 +772,7 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                 <Link
                   href={publicProfileUrl}
                   target="_blank"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-[#0055ff]/40 hover:text-[#0055ff]"
+                  className="hidden h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-[#0055ff]/40 hover:text-[#0055ff] lg:inline-flex"
                 >
                   <Eye className="h-3.5 w-3.5" />
                   View public page
@@ -641,7 +782,7 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
 
             {activeTab === "profile" ? (
               <>
-                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-7">
+                <div className="px-4 py-4 sm:px-7 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1">
                       <Label htmlFor="firstName" className="text-xs font-medium text-slate-500">
@@ -807,7 +948,7 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                   </div>
                 </div>
 
-                <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 bg-white px-5 py-3 sm:flex-row sm:justify-end sm:gap-3 sm:px-7">
+                <div className="sticky bottom-0 z-10 flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur sm:flex-row sm:justify-end sm:gap-3 sm:px-7 supports-[backdrop-filter]:bg-white/90">
                   <Button
                     type="button"
                     variant="outline"
@@ -840,7 +981,7 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
 
             {activeTab === "public" ? (
               <>
-                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-7">
+                <div className="px-4 py-4 sm:px-7 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                   <div className="mx-auto max-w-2xl space-y-4">
                     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                       <div className="mb-3 flex items-center justify-between gap-2">
@@ -848,14 +989,56 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                           <Link2 className="h-4 w-4 text-[#0055ff]" />
                           Profile link
                         </div>
-                        <button
-                          type="button"
-                          onClick={copyToClipboard}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f0ff] px-2.5 py-1 text-xs font-semibold text-[#0055ff] hover:bg-[#dbe7ff]"
-                        >
-                          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                          {copied ? "Copied" : "Copy"}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={copyToClipboard}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f0ff] px-2.5 py-1 text-xs font-semibold text-[#0055ff] hover:bg-[#dbe7ff]"
+                          >
+                            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                            {copied ? "Copied" : "Copy"}
+                          </button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                disabled={!publicProfileUrl}
+                                aria-label="Share profile link"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#e8f0ff] text-[#0055ff] hover:bg-[#dbe7ff] disabled:opacity-50"
+                              >
+                                <Share2 className="h-3.5 w-3.5" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-44">
+                              {[
+                                { id: "x", label: "Share on X", icon: XIcon },
+                                {
+                                  id: "facebook",
+                                  label: "Facebook",
+                                  icon: Facebook,
+                                },
+                                {
+                                  id: "linkedin",
+                                  label: "LinkedIn",
+                                  icon: Linkedin,
+                                },
+                                { id: "email", label: "Email", icon: Mail },
+                              ].map((item) => {
+                                const Icon = item.icon;
+                                return (
+                                  <DropdownMenuItem
+                                    key={item.id}
+                                    onClick={() => shareOnSocial(item.id)}
+                                    className="gap-2"
+                                  >
+                                    <Icon className="h-3.5 w-3.5" />
+                                    {item.label}
+                                  </DropdownMenuItem>
+                                );
+                              })}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
                       </div>
                       {publicProfileUrl ? (
                         <div className="flex items-center gap-2 rounded-xl bg-[#f3f4f6] px-3 py-2.5">
@@ -867,31 +1050,6 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                       ) : (
                         <p className="text-sm text-slate-500">Profile URL will appear once your account loads.</p>
                       )}
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {[
-                          { id: "x", label: "X", icon: XIcon, iconOnly: true },
-                          { id: "facebook", label: "Facebook", icon: Facebook },
-                          { id: "linkedin", label: "LinkedIn", icon: Linkedin },
-                          { id: "email", label: "Email", icon: Mail },
-                        ].map((item) => {
-                          const Icon = item.icon;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => shareOnSocial(item.id)}
-                              aria-label={item.label}
-                              className={cn(
-                                "inline-flex h-9 items-center rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50",
-                                item.iconOnly ? "w-9 justify-center px-0" : "gap-1.5 px-3"
-                              )}
-                            >
-                              <Icon className="h-3.5 w-3.5" />
-                              {item.iconOnly ? null : item.label}
-                            </button>
-                          );
-                        })}
-                      </div>
                     </div>
 
                     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -900,7 +1058,8 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                         Social media
                       </div>
                       <p className="mb-3 text-xs text-slate-500">
-                        Pick a platform, add your handle, then manage the links below.
+                        Pick a platform, add your handle, then save. Follower
+                        counts sync automatically for supported networks.
                       </p>
 
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -999,6 +1158,9 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                                 (item) => item.network === link.network || item.id === link.network
                               );
                               const platformId = platform?.id || link.network;
+                              const syncConfig = SYNCABLE[platformId];
+                              const syncMeta = connectionMap[platformId];
+                              const isSyncing = syncingPlatform === platformId;
                               return (
                                 <li
                                   key={`${link.network}-${link.href}`}
@@ -1019,7 +1181,41 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                                     >
                                       {friendlyUrlLabel(link.href)}
                                     </a>
+                                    {link.followers ? (
+                                      <p className="mt-0.5 text-xs tabular-nums text-slate-500">
+                                        {link.followers}
+                                        {platformId === "youtube"
+                                          ? " subscribers"
+                                          : " followers"}
+                                        {syncMeta?.lastSyncedAt
+                                          ? ` · synced ${new Date(
+                                              syncMeta.lastSyncedAt
+                                            ).toLocaleDateString()}`
+                                          : null}
+                                      </p>
+                                    ) : syncMeta?.lastSyncError ? (
+                                      <p className="mt-0.5 text-xs text-amber-600">
+                                        Sync issue: {syncMeta.lastSyncError}
+                                      </p>
+                                    ) : null}
                                   </div>
+                                  {syncConfig ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSyncPlatform(platformId)}
+                                      disabled={Boolean(syncingPlatform)}
+                                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-50 hover:text-[#0055ff] disabled:opacity-50"
+                                      aria-label={`Sync ${platform?.label || link.network} followers`}
+                                      title={`Sync ${platform?.label || link.network} followers`}
+                                    >
+                                      <RefreshCw
+                                        className={cn(
+                                          "h-4 w-4",
+                                          isSyncing && "animate-spin"
+                                        )}
+                                      />
+                                    </button>
+                                  ) : null}
                                   <button
                                     type="button"
                                     onClick={() => removeSocialHandle(platformId)}
@@ -1122,7 +1318,7 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
                   </div>
                 </div>
 
-                <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 bg-white px-5 py-3 sm:flex-row sm:justify-end sm:gap-3 sm:px-7">
+                <div className="sticky bottom-0 z-10 flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur sm:flex-row sm:justify-end sm:gap-3 sm:px-7 supports-[backdrop-filter]:bg-white/90">
                   <Button
                     type="button"
                     variant="outline"
@@ -1154,8 +1350,8 @@ export function ProfilePage({ user, availabilitySlots = [] }) {
             ) : null}
 
             {activeTab === "availability" ? (
-              <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-7">
-              <div className="rounded-2xl bg-[#f8f9fb] p-5">
+              <div className="px-4 py-4 sm:px-7 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+              <div className="rounded-2xl bg-[#f8f9fb] p-4 sm:p-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-950">Availability schedule</p>

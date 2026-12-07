@@ -8,6 +8,11 @@
     "start": "next start",
     "lint": "next lint",
     "mcp": "node --env-file=.env scripts/mcp-stdio.mjs",
+    "sync:socials": "node --env-file=.env scripts/run-social-sync-cron.mjs",
+    "sync:youtube": "node --env-file=.env scripts/sync-youtube-stats.mjs",
+    "sync:tiktok": "node --env-file=.env scripts/sync-tiktok-stats.mjs",
+    "sync:meta": "node --env-file=.env scripts/sync-meta-stats.mjs",
+    "predeploy:socials": "node --env-file=.env scripts/predeploy-social-check.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {

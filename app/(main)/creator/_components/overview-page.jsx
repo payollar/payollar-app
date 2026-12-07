@@ -69,30 +69,35 @@ function BookingsChart({ data, openChats = 0, booked = 0 }) {
     max > 0 ? data.reduce((best, row) => (row.bookings > best.bookings ? row : best), data[0]) : null;
 
   return (
-    <section className="flex h-full flex-col rounded-2xl border border-white bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="flex h-full flex-col rounded-2xl border border-white bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.04)] sm:p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div>
           <h2 className="text-base font-semibold text-slate-950">Bookings</h2>
           <p className="text-sm text-slate-400">Last 6 months</p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="rounded-xl bg-[#f4f6fb] px-3 py-2 text-center">
+        <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center">
+          <div className="rounded-xl bg-[#f4f6fb] px-2.5 py-2 text-center sm:px-3">
             <p className="text-[10px] uppercase tracking-wide text-slate-400">Open chats</p>
             <p className="text-sm font-semibold tabular-nums text-slate-950">{openChats}</p>
           </div>
-          <div className="rounded-xl bg-[#f4f6fb] px-3 py-2 text-center">
+          <div className="rounded-xl bg-[#f4f6fb] px-2.5 py-2 text-center sm:px-3">
             <p className="text-[10px] uppercase tracking-wide text-slate-400">Booked</p>
             <p className="text-sm font-semibold tabular-nums text-slate-950">{booked}</p>
           </div>
           {peak ? (
-            <div className="rounded-xl bg-[#0055ff] px-3 py-2 text-center text-white">
+            <div className="rounded-xl bg-[#0055ff] px-2.5 py-2 text-center text-white sm:px-3">
               <p className="text-[10px] uppercase tracking-wide text-white/80">{peak.month}</p>
               <p className="text-sm font-semibold">{peak.bookings}</p>
             </div>
-          ) : null}
+          ) : (
+            <div className="rounded-xl bg-[#f4f6fb] px-2.5 py-2 text-center sm:hidden sm:px-3">
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">Peak</p>
+              <p className="text-sm font-semibold tabular-nums text-slate-400">—</p>
+            </div>
+          )}
         </div>
       </div>
-      <div className="mt-6 flex min-h-[140px] flex-1 items-end gap-2">
+      <div className="mt-5 flex min-h-[120px] flex-1 items-end gap-1.5 sm:mt-6 sm:min-h-[140px] sm:gap-2">
         {data.map((row) => {
           const height = max === 0 ? 8 : Math.max(10, (row.bookings / max) * 140);
           return (
@@ -290,8 +295,12 @@ export function OverviewPage({
             <Gift className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold">Creator Affiliate — earn credits for invites</span>
-            <span className="mt-0.5 block text-xs text-slate-300">50 credits per verified creator you invite, 40 per client who posts a campaign.</span>
+            <span className="block text-sm font-semibold leading-snug">
+              Creator Affiliate — earn credits for invites
+            </span>
+            <span className="mt-0.5 block text-xs leading-snug text-slate-300">
+              50 credits per verified creator you invite, 40 per client who posts a campaign.
+            </span>
           </span>
           <ArrowRight className="h-4 w-4 shrink-0 transition group-hover:translate-x-0.5" />
         </Link>

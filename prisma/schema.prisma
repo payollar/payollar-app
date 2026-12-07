@@ -94,6 +94,35 @@ model User {
   referredUsers             User[]                @relation("AffiliateParent")
   referralsMade             Referral[]            @relation("ReferralReferrer")
   referralReceived          Referral?             @relation("ReferralReferred")
+  socialConnections         SocialConnection[]
+}
+
+/// Connected / synced social profiles (follower counts, optional OAuth tokens later).
+model SocialConnection {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform          String // youtube | instagram | tiktok | x | facebook | linkedin
+  externalAccountId String? // channel / user id on the platform
+  handle            String?
+  profileUrl        String?
+  followerCount     Int?
+  followingCount    Int?
+  hiddenFollowers   Boolean   @default(false)
+  verified          Boolean   @default(false) // true when linked via OAuth
+  accessToken       String?
+  refreshToken      String?
+  tokenExpiresAt    DateTime?
+  scopes            String?
+  status            String    @default("active") // active | needs_reauth | error | removed
+  lastSyncedAt      DateTime?
+  lastSyncError     String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([userId, platform])
+  @@index([userId])
+  @@index([platform, lastSyncedAt])
 }
 
 /// A creator's review of a brand (client) they have worked with.

@@ -49,7 +49,7 @@ export function DashboardShell({ sidebar, children, panelAttr, railTone = "dark"
                     <NotificationBell />
                   </div>
                 </header>
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-[#f4f6fb] px-3 py-3 md:px-6 md:py-5">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-y-contain bg-[#f4f6fb] px-3 py-3 [-webkit-overflow-scrolling:touch] md:px-6 md:py-5">
                   {children}
                 </div>
               </div>
