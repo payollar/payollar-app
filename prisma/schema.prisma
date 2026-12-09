@@ -95,6 +95,15 @@ model User {
   referralsMade             Referral[]            @relation("ReferralReferrer")
   referralReceived          Referral?             @relation("ReferralReferred")
   socialConnections         SocialConnection[]
+  teamsOwned                Team[]                @relation("TeamOwner")
+  teamMemberships           TeamMember[]
+  teamInvitesSent           TeamInvite[]          @relation("TeamInvitesSent")
+  flexPlans                 FlexPaymentPlan[]     @relation("FlexPlanClient")
+  flexPartnerSettings       FlexPartnerSettings[] @relation("FlexCreatorSettings")
+  flexPlanBookings          FlexPlanBooking[]     @relation("FlexPlanBookingCreator")
+  flexApprovals             FlexApproval[]        @relation("FlexApprovalCreator")
+  flexAuditLogs             FlexAuditLog[]        @relation("FlexAuditActor")
+  flexClientRestriction     FlexClientRestriction?
 }
 
 /// Connected / synced social profiles (follower counts, optional OAuth tokens later).
@@ -725,6 +734,8 @@ model MediaAgency {
   negotiations             MediaNegotiation[]
   mediaInvoices            MediaInvoice[]
   campaignAssets           MediaCampaignAsset[]
+  flexPartnerSettings      FlexPartnerSettings[]
+  flexPlanBookings         FlexPlanBooking[]
 
   @@index([verificationStatus, createdAt])
   @@index([primaryMediaType])
@@ -759,9 +770,10 @@ model MediaListing {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
-  bookings    MediaBooking[]
-  packages    MediaListingPackage[]
-  timeClasses MediaListingTimeClass[]
+  bookings            MediaBooking[]
+  packages            MediaListingPackage[]
+  timeClasses         MediaListingTimeClass[]
+  flexPartnerSettings FlexPartnerSettings[]
 
   @@index([agencyId, status])
   @@index([listingType, status, location])
@@ -794,6 +806,8 @@ model MediaListingPackage {
   sortOrder        Int          @default(0)
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
+
+  flexPartnerSettings FlexPartnerSettings[]
 
   @@index([listingId])
 }
@@ -834,6 +848,8 @@ model MediaBooking {
   notes        String?       @db.Text
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
+
+  flexPlanBookings FlexPlanBooking[]
 
   @@index([listingId, status])
   @@index([agencyId, status, createdAt])
@@ -998,8 +1014,9 @@ model RateCard {
   lastUpdated DateTime @updatedAt
   createdAt   DateTime @default(now())
 
-  sections RateCardSection[]
-  bookings RateCardBookingItem[] @relation("RateCardBookings")
+  sections            RateCardSection[]
+  bookings            RateCardBookingItem[] @relation("RateCardBookings")
+  flexPartnerSettings FlexPartnerSettings[]
 
   @@index([agencyId])
   @@index([agencyId, isPublished])
@@ -1124,6 +1141,8 @@ model RateCardBookingItem {
   notes             String?       @db.Text
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
+
+  flexPlanBookings FlexPlanBooking[]
 
   @@index([rowId])
   @@index([rateCardId])
@@ -1582,4 +1601,508 @@ model Dispute {
   @@index([againstUserId, createdAt])
   @@index([priority, status])
   @@index([appointmentId])
+}
+
+/// Shared company / media-house workspace for CLIENT and MEDIA_AGENCY accounts.
+enum TeamKind {
+  CLIENT
+  MEDIA_AGENCY
+}
+
+enum TeamMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum TeamInviteStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+model Team {
+  id          String   @id @default(uuid())
+  kind        TeamKind
+  name        String
+  ownerUserId String
+  owner       User     @relation("TeamOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  members     TeamMember[]
+  invites     TeamInvite[]
+
+  @@unique([ownerUserId, kind])
+  @@index([ownerUserId])
+  @@index([kind])
+}
+
+model TeamMember {
+  id        String         @id @default(uuid())
+  teamId    String
+  team      Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      TeamMemberRole @default(MEMBER)
+  /// ACTIVE | LEFT
+  status    String         @default("ACTIVE")
+  joinedAt  DateTime       @default(now())
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@unique([teamId, userId])
+  @@index([userId, status])
+  @@index([teamId, status])
+}
+
+model TeamInvite {
+  id          String           @id @default(uuid())
+  teamId      String
+  team        Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  email       String
+  role        TeamMemberRole   @default(MEMBER)
+  token       String           @unique
+  status      TeamInviteStatus @default(PENDING)
+  invitedById String
+  invitedBy   User             @relation("TeamInvitesSent", fields: [invitedById], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([email, status])
+  @@index([teamId, status])
+  @@index([token])
+}
+
+// Payollar Flex — phased campaign funding. Amounts are integer pesewas.
+// Pay in Full continues to use MediaInvoice and the existing Paystack routes.
+
+enum FlexPaymentMethod {
+  FULL
+  FLEX
+  CAPITAL
+}
+
+enum FlexClientCategory {
+  NEW
+  VERIFIED
+  TRUSTED
+  PREMIUM
+  ENTERPRISE
+}
+
+enum FlexFrequency {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+  MILESTONE
+  CUSTOM
+}
+
+enum FlexPlanStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PENDING_DEPOSIT
+  ACTIVE
+  PARTIALLY_PAID
+  OVERDUE
+  SUSPENDED
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum FlexDeliveryStatus {
+  AWAITING_FUNDING
+  SCHEDULED
+  ACTIVE
+  PARTIALLY_PAUSED
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum FlexInstallmentStatus {
+  SCHEDULED
+  DUE
+  PROCESSING
+  PARTIALLY_PAID
+  PAID
+  FAILED
+  OVERDUE
+  CANCELLED
+}
+
+enum FlexFundingStatus {
+  UNFUNDED
+  PARTIALLY_FUNDED
+  FULLY_FUNDED
+  REFUNDED
+}
+
+enum FlexMilestoneStatus {
+  AWAITING_FUNDING
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum FlexApprovalStatus {
+  PENDING
+  ACCEPTED
+  NEGOTIATING
+  DECLINED
+}
+
+enum FlexPaymentKind {
+  DEPOSIT
+  INSTALLMENT
+  PARTIAL
+  SETTLEMENT
+  REFUND
+}
+
+enum FlexPaymentStatus {
+  PENDING
+  VERIFIED
+  FAILED
+}
+
+enum FlexAllocationBucket {
+  BOOKING
+  PLATFORM_FEE
+  PROCESSING_FEE
+  ADMIN_FEE
+  TAX
+}
+
+enum FlexLedgerEntryType {
+  PAYMENT_RECEIVED
+  ALLOCATION
+  FEE
+  REVERSAL
+  ADJUSTMENT
+}
+
+enum FlexPartnerScope {
+  ACCOUNT
+  LISTING
+  PACKAGE
+  RATE_CARD
+}
+
+/// Admin-editable defaults. Accepted plans store a snapshot and do not follow later edits.
+model FlexPolicy {
+  id                          String          @id @default(uuid())
+  key                         String          @unique @default("default")
+  currency                    String          @default("GHS")
+  /// Basis points. 0 = 0%. 100 = 1%.
+  adminFeeBps                 Int             @default(0)
+  newClientDepositBps         Int             @default(5000)
+  verifiedClientDepositBps    Int             @default(4000)
+  trustedClientDepositBps     Int             @default(3000)
+  premiumClientDepositBps     Int             @default(2000)
+  /// Null until an admin sets an enterprise agreement.
+  enterpriseClientDepositBps  Int?
+  /// { TV: { depositBps, frequency }, ... }
+  mediaDefaults               Json
+  allowedFrequencies          FlexFrequency[]
+  maxDurationDays             Int             @default(180)
+  reminderDays                Int[]           @default([7, 3, 1, 0])
+  createdAt                   DateTime        @default(now())
+  updatedAt                   DateTime        @updatedAt
+  plans                       FlexPaymentPlan[]
+}
+
+model FlexPartnerSettings {
+  id                   String           @id @default(uuid())
+  /// agency:{id} | creator:{id} | listing:{id} | package:{id} | ratecard:{id}
+  scopeKey             String           @unique
+  scope                FlexPartnerScope @default(ACCOUNT)
+  agencyId             String?
+  agency               MediaAgency?     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  creatorId            String?
+  creator              User?            @relation("FlexCreatorSettings", fields: [creatorId], references: [id], onDelete: Cascade)
+  listingId            String?
+  listing              MediaListing?    @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  packageId            String?
+  package              MediaListingPackage? @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  rateCardId           String?
+  rateCard             RateCard?        @relation(fields: [rateCardId], references: [id], onDelete: Cascade)
+  acceptsFlex          Boolean          @default(false)
+  minDepositBps        Int?
+  minBookingPesewas    Int?
+  maxDurationDays      Int?
+  /// Share that must clear before any delivery on this setting.
+  upfrontBps           Int?
+  allowedFrequencies   FlexFrequency[]
+  cancellationNote     String?          @db.Text
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  @@index([agencyId, scope])
+  @@index([creatorId, scope])
+  @@index([listingId])
+  @@index([packageId])
+  @@index([rateCardId])
+}
+
+model FlexPaymentPlan {
+  id                    String              @id @default(uuid())
+  clientId              String
+  client                User                @relation("FlexPlanClient", fields: [clientId], references: [id], onDelete: Cascade)
+  policyId              String?
+  policy                FlexPolicy?         @relation(fields: [policyId], references: [id], onDelete: SetNull)
+  paymentMethod         FlexPaymentMethod   @default(FLEX)
+  status                FlexPlanStatus      @default(DRAFT)
+  deliveryStatus        FlexDeliveryStatus  @default(AWAITING_FUNDING)
+  clientCategory        FlexClientCategory  @default(NEW)
+  frequency             FlexFrequency       @default(WEEKLY)
+  currency              String              @default("GHS")
+  adminFeeBps           Int                 @default(0)
+  platformFeeBps        Int                 @default(1000)
+  processingFeeBps      Int                 @default(195)
+  /// Campaign value before Payollar and processing fees.
+  agreedPesewas         Int                 @default(0)
+  depositPesewas        Int                 @default(0)
+  platformFeePesewas    Int                 @default(0)
+  processingFeePesewas  Int                 @default(0)
+  adminFeePesewas       Int                 @default(0)
+  paidPesewas           Int                 @default(0)
+  outstandingPesewas    Int                 @default(0)
+  startsOn              DateTime?
+  endsOn                DateTime?
+  finalSettlementOn     DateTime?
+  /// Accepted deposit, schedule, fees, and partner rules. Later policy edits do not change this.
+  termsSnapshot         Json?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  bookings      FlexPlanBooking[]
+  installments  FlexInstallment[]
+  milestones    FlexMilestone[]
+  payments      FlexPayment[]
+  allocations   FlexAllocation[]
+  ledgerEntries FlexLedgerEntry[]
+  approvals     FlexApproval[]
+  auditLogs     FlexAuditLog[]
+
+  @@index([clientId, status, createdAt])
+  @@index([status, createdAt])
+  @@index([deliveryStatus])
+}
+
+model FlexPlanBooking {
+  id                    String             @id @default(uuid())
+  planId                String
+  plan                  FlexPaymentPlan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  mediaBookingId        String?
+  mediaBooking          MediaBooking?      @relation(fields: [mediaBookingId], references: [id], onDelete: SetNull)
+  rateCardBookingItemId String?
+  rateCardBookingItem   RateCardBookingItem? @relation(fields: [rateCardBookingItemId], references: [id], onDelete: SetNull)
+  agencyId              String?
+  agency                MediaAgency?       @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+  creatorId             String?
+  creator               User?              @relation("FlexPlanBookingCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  mediaType             String?
+  title                 String
+  agreedPesewas         Int
+  upfrontPesewas        Int                @default(0)
+  fundedPesewas         Int                @default(0)
+  fundingStatus         FlexFundingStatus  @default(UNFUNDED)
+  flexEligible          Boolean            @default(false)
+  fullPayRequired       Boolean            @default(false)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  milestones  FlexMilestone[]
+  allocations FlexAllocation[]
+  approvals   FlexApproval[]
+
+  @@index([planId])
+  @@index([mediaBookingId])
+  @@index([rateCardBookingItemId])
+  @@index([agencyId])
+  @@index([creatorId])
+}
+
+model FlexInstallment {
+  id            String                 @id @default(uuid())
+  planId        String
+  plan          FlexPaymentPlan        @relation(fields: [planId], references: [id], onDelete: Cascade)
+  sequence      Int
+  kind          FlexPaymentKind        @default(INSTALLMENT)
+  amountPesewas Int
+  paidPesewas   Int                    @default(0)
+  dueOn         DateTime
+  status        FlexInstallmentStatus  @default(SCHEDULED)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  payments  FlexPayment[]
+  reminders FlexReminder[]
+
+  @@unique([planId, sequence])
+  @@index([planId, status])
+  @@index([status, dueOn])
+}
+
+/// One row per installment and reminder type, so a cron retry cannot send twice.
+model FlexReminder {
+  id            String          @id @default(uuid())
+  installmentId String
+  installment   FlexInstallment @relation(fields: [installmentId], references: [id], onDelete: Cascade)
+  /// D7, D3, D1, or D0.
+  kind          String
+  sentAt        DateTime        @default(now())
+
+  @@unique([installmentId, kind])
+  @@index([sentAt])
+}
+
+model FlexMilestone {
+  id               String               @id @default(uuid())
+  planId           String
+  plan             FlexPaymentPlan      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  planBookingId    String
+  planBooking      FlexPlanBooking      @relation(fields: [planBookingId], references: [id], onDelete: Cascade)
+  sequence         Int
+  label            String
+  amountPesewas    Int
+  fundedPesewas    Int                  @default(0)
+  requiresUpfront  Boolean              @default(false)
+  cannotPause      Boolean              @default(false)
+  status           FlexMilestoneStatus  @default(AWAITING_FUNDING)
+  /// Payollar has instructed a pause. Separate from partner confirmation.
+  pauseInstructed  Boolean              @default(false)
+  partnerPausedAck Boolean              @default(false)
+  dueOn            DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  allocations FlexAllocation[]
+
+  @@unique([planBookingId, sequence])
+  @@index([planId, status])
+}
+
+model FlexPayment {
+  id              String            @id @default(uuid())
+  planId          String
+  plan            FlexPaymentPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  installmentId   String?
+  installment     FlexInstallment?  @relation(fields: [installmentId], references: [id], onDelete: SetNull)
+  kind            FlexPaymentKind
+  status          FlexPaymentStatus @default(PENDING)
+  /// Paystack reference. Unique so a replayed webhook cannot settle twice.
+  reference       String            @unique
+  idempotencyKey  String            @unique
+  /// What Paystack must collect, including fees.
+  amountPesewas   Int
+  /// Campaign principal inside that charge. Fees are not part of the balance.
+  principalPesewas Int            @default(0)
+  authorizationUrl String?
+  verifiedPesewas Int?
+  verifiedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  allocations   FlexAllocation[]
+  ledgerEntries FlexLedgerEntry[]
+
+  @@index([planId, status, createdAt])
+  @@index([installmentId])
+}
+
+model FlexAllocation {
+  id            String               @id @default(uuid())
+  paymentId     String
+  payment       FlexPayment          @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  planId        String
+  plan          FlexPaymentPlan      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  planBookingId String?
+  planBooking   FlexPlanBooking?     @relation(fields: [planBookingId], references: [id], onDelete: SetNull)
+  milestoneId   String?
+  milestone     FlexMilestone?       @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  bucket        FlexAllocationBucket
+  amountPesewas Int
+  createdAt     DateTime             @default(now())
+
+  ledgerEntries FlexLedgerEntry[]
+
+  @@index([paymentId])
+  @@index([planId])
+  @@index([planBookingId])
+  @@index([milestoneId])
+}
+
+/// Append-only. Corrections are new REVERSAL or ADJUSTMENT rows.
+model FlexLedgerEntry {
+  id            String              @id @default(uuid())
+  planId        String
+  plan          FlexPaymentPlan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  paymentId     String?
+  payment       FlexPayment?        @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  allocationId  String?
+  allocation    FlexAllocation?     @relation(fields: [allocationId], references: [id], onDelete: SetNull)
+  type          FlexLedgerEntryType
+  amountPesewas Int
+  currency      String              @default("GHS")
+  memo          String?
+  meta          Json?
+  createdAt     DateTime            @default(now())
+
+  @@index([planId, createdAt])
+  @@index([paymentId])
+}
+
+model FlexApproval {
+  id               String             @id @default(uuid())
+  planId           String
+  plan             FlexPaymentPlan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  planBookingId    String?
+  planBooking      FlexPlanBooking?   @relation(fields: [planBookingId], references: [id], onDelete: Cascade)
+  agencyId         String?
+  creatorId        String?
+  creator          User?              @relation("FlexApprovalCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  status           FlexApprovalStatus @default(PENDING)
+  proposedSnapshot Json?
+  respondedAt      DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([planId, status])
+  @@index([planBookingId])
+  @@index([creatorId])
+}
+
+/// Admin hold on one client. New quotes read this. Accepted plans keep their snapshot.
+model FlexClientRestriction {
+  id          String              @id @default(uuid())
+  clientId    String              @unique
+  client      User                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  flexBlocked Boolean             @default(false)
+  category    FlexClientCategory?
+  note        String?             @db.Text
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+}
+
+model FlexAuditLog {
+  id        String           @id @default(uuid())
+  planId    String?
+  plan      FlexPaymentPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  actorId   String?
+  actor     User?            @relation("FlexAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  meta      Json?
+  createdAt DateTime         @default(now())
+
+  @@index([planId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
 }

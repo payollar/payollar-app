@@ -173,6 +173,13 @@ function VerifyEmailContent() {
   const error = searchParams.get("error");
   const source = searchParams.get("source");
   const isMediaAgency = searchParams.get("media_agency") === "true";
+  const requestedReturn = searchParams.get("redirect_url");
+  const returnPath =
+    requestedReturn &&
+    requestedReturn.startsWith("/") &&
+    !requestedReturn.startsWith("//")
+      ? requestedReturn
+      : null;
 
   const redirectAfterVerified = useCallback(async () => {
     if (redirectingRef.current) return;
@@ -180,6 +187,27 @@ function VerifyEmailContent() {
     setRedirecting(true);
 
     try {
+      // Team invite (or other post-auth destination) wins over onboarding/role routes.
+      if (returnPath) {
+        toast.success("Email verified");
+        router.replace(returnPath);
+        return;
+      }
+
+      try {
+        const { readTeamInviteToken, teamInvitePath, clearTeamInviteToken } =
+          await import("@/lib/team-invite-cookie");
+        const invitePath = teamInvitePath(readTeamInviteToken());
+        if (invitePath) {
+          clearTeamInviteToken();
+          toast.success("Email verified — opening your invite");
+          router.replace(invitePath);
+          return;
+        }
+      } catch {
+        // ignore cookie helpers
+      }
+
       if (isMediaAgency) {
         try {
           let storedType = null;
@@ -278,7 +306,7 @@ function VerifyEmailContent() {
     }
 
     router.replace("/onboarding");
-  }, [isMediaAgency, router, source]);
+  }, [isMediaAgency, returnPath, router, source]);
 
   useEffect(() => {
     if (!isPending && session?.user?.emailVerified) {

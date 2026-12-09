@@ -62,6 +62,32 @@ export default async function MediaAgencyRequestsPage() {
 
   const rateCardGroups = groupRateCardRequests(mediaAgency.rateCardBookings);
 
+  const clientEmails = [
+    ...new Set(
+      [
+        ...mediaAgency.bookings.map((booking) => booking.clientEmail),
+        ...rateCardGroups.map((group) => group.clientEmail),
+      ]
+        .map((email) => String(email || "").trim().toLowerCase())
+        .filter(Boolean)
+    ),
+  ];
+
+  const clients = clientEmails.length
+    ? await db.user.findMany({
+        where: {
+          email: { in: clientEmails, mode: "insensitive" },
+        },
+        select: { email: true, imageUrl: true },
+      })
+    : [];
+
+  const imageByEmail = new Map(
+    clients
+      .filter((client) => client.imageUrl)
+      .map((client) => [String(client.email || "").trim().toLowerCase(), client.imageUrl])
+  );
+
   const empty =
     mediaAgency.bookings.length === 0 && rateCardGroups.length === 0;
 
@@ -90,6 +116,9 @@ export default async function MediaAgencyRequestsPage() {
               booking.packageName || "Custom package",
               booking.duration,
             ].filter(Boolean);
+            const emailKey = String(booking.clientEmail || "")
+              .trim()
+              .toLowerCase();
 
             return (
               <BookingRequestRow
@@ -97,6 +126,7 @@ export default async function MediaAgencyRequestsPage() {
                 href={`/media-agency/requests/MEDIA/${booking.id}`}
                 clientName={booking.clientName}
                 clientEmail={booking.clientEmail}
+                clientImageUrl={imageByEmail.get(emailKey) || null}
                 statusLabel={status.label}
                 statusClassName={status.className}
                 amountLabel={
@@ -116,6 +146,9 @@ export default async function MediaAgencyRequestsPage() {
                 ? `${group.slotCount} slots`
                 : group.slotLabels[0] || group.sectionTitle,
             ].filter(Boolean);
+            const emailKey = String(group.clientEmail || "")
+              .trim()
+              .toLowerCase();
 
             return (
               <BookingRequestRow
@@ -123,6 +156,7 @@ export default async function MediaAgencyRequestsPage() {
                 href={`/media-agency/requests/RATE_CARD/${group.id}`}
                 clientName={group.clientName}
                 clientEmail={group.clientEmail}
+                clientImageUrl={imageByEmail.get(emailKey) || null}
                 statusLabel={status.label}
                 statusClassName={status.className}
                 amountLabel={

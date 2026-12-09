@@ -23,6 +23,7 @@ import {
   Scale,
   Receipt,
   CalendarDays,
+  Landmark,
 } from "lucide-react";
 import {
   Sidebar,
@@ -61,6 +62,7 @@ const operationsItems = [
     icon: Receipt,
     href: "/admin?tab=booking-payments",
   },
+  { title: "Payollar Flex", icon: Landmark, href: "/admin/flex" },
   { title: "Marketplace", icon: Package, href: "/admin?tab=marketplace" },
 ];
 

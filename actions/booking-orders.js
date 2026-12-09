@@ -127,14 +127,21 @@ function shapeMediaBooking(booking) {
   const orderId = booking.groupKey
     ? `media:${booking.groupKey}`
     : `media:${booking.id}`;
-  const href = booking.mediaInvoiceId
-    ? `/client/media?invoice=${booking.mediaInvoiceId}`
-    : "/client/media";
+  // Orphan invoice rows (no booking item) stay on the media invoices tab.
+  const isInvoiceOnly =
+    Boolean(booking.mediaInvoiceId) &&
+    booking.mediaInvoiceId === booking.id &&
+    String(booking.groupKey || "").startsWith("invoice:");
+  const campaignType =
+    booking.bookingType === "RATE_CARD" ? "RATE_CARD" : "MEDIA";
+  const href = isInvoiceOnly
+    ? `/client/media?tab=invoices&invoice=${booking.mediaInvoiceId}`
+    : `/client/media/campaigns/${campaignType}/${booking.id}`;
 
   return {
     id: orderId,
     category: "MEDIA",
-    kind: booking.bookingType === "RATE_CARD" ? "RATE_CARD" : "MEDIA",
+    kind: campaignType,
     href,
     status: mediaStatusToOrderStatus(booking.status),
     mediaStatus: booking.status,

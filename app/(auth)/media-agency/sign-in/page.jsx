@@ -35,18 +35,18 @@ function MediaAgencySignInForm() {
     [searchParams]
   );
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => searchParams.get("email") || "");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState("");
 
   const goToDashboard = (path = "/media-agency") => {
-    const target =
-      returnPath && (returnPath === "/media-agency" || returnPath.startsWith("/media-agency/"))
-        ? returnPath
-        : path;
-    window.location.href = target;
+    if (returnPath) {
+      window.location.href = returnPath;
+      return;
+    }
+    window.location.href = path;
   };
 
   const routeByRole = (data) => {
@@ -80,6 +80,11 @@ function MediaAgencySignInForm() {
 
     if (data?.role === "ADMIN") {
       window.location.href = "/admin";
+      return;
+    }
+
+    if (returnPath) {
+      window.location.href = returnPath;
       return;
     }
 
@@ -183,8 +188,19 @@ function MediaAgencySignInForm() {
             </h1>
             <p className="text-sm text-slate-500">
               Don&apos;t have an account?{" "}
-              <Link href="/media-agency/sign-up" className={authLinkClass}>
-                Register your agency
+              <Link
+                href={
+                  returnPath?.startsWith("/invite/")
+                    ? `/sign-up?redirect_url=${encodeURIComponent(returnPath)}${
+                        email ? `&email=${encodeURIComponent(email)}` : ""
+                      }`
+                    : "/media-agency/sign-up"
+                }
+                className={authLinkClass}
+              >
+                {returnPath?.startsWith("/invite/")
+                  ? "Create account"
+                  : "Register your agency"}
               </Link>
             </p>
           </div>

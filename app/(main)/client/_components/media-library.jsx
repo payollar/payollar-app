@@ -284,6 +284,17 @@ export function MediaLibrary({
   }, []);
 
   useEffect(() => {
+    const tab = searchParams.get("tab");
+    if (tab && TABS.some((item) => item.id === tab)) {
+      setActiveTab(tab);
+    }
+    const bookingId = searchParams.get("booking");
+    if (bookingId) setPreferredAssetBookingId(bookingId);
+    const invoiceId = searchParams.get("invoice");
+    if (invoiceId) setSelectedInvoiceId(invoiceId);
+  }, [searchParams]);
+
+  useEffect(() => {
     const success = searchParams.get("success");
     const source = searchParams.get("source");
     const payment = searchParams.get("payment");
@@ -734,34 +745,53 @@ export function MediaLibrary({
                     (report) => report.bookingId === booking.id
                   );
 
+                  const detailHref = `/client/media/campaigns/${
+                    booking.bookingType === "RATE_CARD" ? "RATE_CARD" : "MEDIA"
+                  }/${booking.id}`;
+                  const campaignTitle =
+                    booking.mediaCampaignName ||
+                    booking.packageName ||
+                    booking.listing?.name ||
+                    "Media campaign";
+
                   return (
                     <li key={booking.id}>
-                      <Card className={cn(clientCardClass, "border-0 overflow-hidden")}>
-                        <CardContent className="p-4 sm:p-5">
-                          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-                            <div className="relative h-28 w-full shrink-0 overflow-hidden rounded-2xl bg-slate-100 sm:h-24 sm:w-36">
-                              {booking.listing?.imageUrl ? (
+                      <Card className={cn(clientCardClass, "border-0 overflow-hidden transition hover:shadow-md")}>
+                        <CardContent className="p-3.5 sm:p-5">
+                          <div className="flex gap-3 sm:items-start sm:gap-3.5">
+                            {booking.listing?.imageUrl ? (
+                              <Link
+                                href={detailHref}
+                                className="relative hidden h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-slate-100 sm:block sm:h-[4.5rem] sm:w-[4.5rem]"
+                              >
                                 <Image
                                   src={booking.listing.imageUrl}
                                   alt=""
                                   fill
                                   className="object-cover"
-                                  sizes="144px"
+                                  sizes="72px"
                                 />
-                              ) : (
-                                <div className="flex h-full items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 text-slate-400">
-                                  <MediaIcon className="h-8 w-8" />
-                                </div>
-                              )}
-                            </div>
+                              </Link>
+                            ) : (
+                              <Link
+                                href={detailHref}
+                                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e8f1ff] text-[#2563eb] sm:inline-flex"
+                                aria-label="View campaign"
+                              >
+                                <MediaIcon className="h-4 w-4" />
+                              </Link>
+                            )}
 
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="min-w-0">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="truncate text-lg font-semibold text-slate-950">
-                                      {booking.listing?.name || "Media listing"}
-                                    </h3>
+                                    <Link
+                                      href={detailHref}
+                                      className="truncate text-lg font-semibold text-slate-950 hover:text-[#2563eb]"
+                                    >
+                                      {campaignTitle}
+                                    </Link>
                                     <Badge
                                       variant="outline"
                                       className={cn(
@@ -783,8 +813,9 @@ export function MediaLibrary({
                                   </div>
                                   <p className="mt-1 text-sm text-slate-500">
                                     {booking.agency?.agencyName || "Media agency"}
-                                    {booking.packageName
-                                      ? ` · ${booking.packageName}`
+                                    {booking.listing?.name &&
+                                    booking.listing.name !== campaignTitle
+                                      ? ` · ${booking.listing.name}`
                                       : ""}
                                   </p>
                                 </div>
@@ -822,58 +853,38 @@ export function MediaLibrary({
                                 ) : null}
                               </div>
 
-                              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                              <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:flex-wrap sm:items-center">
+                                <Button
+                                  asChild
+                                  size="sm"
+                                  className="h-10 w-full rounded-full bg-[#2563eb] hover:bg-[#1d4ed8] sm:h-8 sm:w-auto"
+                                >
+                                  <Link href={detailHref}>
+                                    <Eye className="h-3.5 w-3.5" />
+                                    View campaign
+                                  </Link>
+                                </Button>
+                                <div className="flex flex-wrap gap-2">
                                 {booking.canEditCampaign ? (
                                   <Button
                                     type="button"
                                     size="sm"
-                                    className="rounded-full bg-slate-950 hover:bg-slate-800"
+                                    variant="outline"
+                                    className="h-9 flex-1 rounded-full border-slate-200 sm:h-8 sm:flex-none"
                                     disabled={editingId === booking.id}
                                     onClick={() => handleEditCampaign(booking)}
                                   >
                                     <Pencil className="h-3.5 w-3.5" />
                                     {editingId === booking.id
                                       ? "Opening…"
-                                      : "Edit campaign"}
-                                  </Button>
-                                ) : null}
-                                {booking.status !== "CANCELLED" ? (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    className="rounded-full border-slate-200"
-                                    onClick={() => {
-                                      setPreferredAssetBookingId(booking.id);
-                                      setActiveTab("assets");
-                                    }}
-                                  >
-                                    <Upload className="h-3.5 w-3.5" />
-                                    Upload creative
-                                  </Button>
-                                ) : null}
-                                {booking.mediaInvoiceId ? (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    className="rounded-full border-slate-200"
-                                    onClick={() => {
-                                      setSelectedInvoiceId(booking.mediaInvoiceId);
-                                      setActiveTab("invoices");
-                                    }}
-                                  >
-                                    <FileText className="h-3.5 w-3.5" />
-                                    {booking.mediaInvoiceNumber
-                                      ? `Invoice ${booking.mediaInvoiceNumber}`
-                                      : "View invoice"}
+                                      : "Edit"}
                                   </Button>
                                 ) : null}
                                 {booking.status === "PENDING" &&
                                 !booking.mediaInvoiceId &&
                                 booking.totalAmount != null &&
                                 Number(booking.totalAmount) > 0 ? (
-                                  <Button asChild variant="black" size="sm" className="rounded-full">
+                                  <Button asChild variant="outline" size="sm" className="h-9 flex-1 rounded-full border-slate-200 sm:h-8 sm:flex-none">
                                     <Link
                                       href={`/client/media/negotiate/start/${
                                         booking.bookingType === "RATE_CARD"
@@ -882,10 +893,11 @@ export function MediaLibrary({
                                       }/${booking.id}`}
                                     >
                                       <MessageSquare className="h-3.5 w-3.5" />
-                                      Negotiate in Messages
+                                      Negotiate
                                     </Link>
                                   </Button>
                                 ) : null}
+                                </div>
                                 {relatedCerts.length > 0 ? (
                                   <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-950">
                                     <FileText className="h-3.5 w-3.5" />

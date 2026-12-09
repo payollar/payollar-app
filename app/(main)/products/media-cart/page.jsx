@@ -51,6 +51,7 @@ import {
   MEDIA_PLATFORM_FEE_RATE,
   buildMediaCheckoutFees,
 } from "@/lib/media-fees";
+import { FlexPaymentOptions } from "@/components/flex/flex-payment-options";
 
 function money(value) {
   return `₵${Math.round(Number(value) || 0).toLocaleString("en-GH")}`;
@@ -430,7 +431,7 @@ export default function MediaPlannerCartPage() {
         backLabel="All services"
       />
 
-      <div className="mx-auto max-w-6xl px-4 pb-20 pt-1 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 pb-20 pt-1 sm:px-6 lg:px-8">
         {!hydrated ? (
           <div className="rounded-3xl bg-white px-6 py-16 text-center text-slate-400 shadow-sm">
             Loading cart…
@@ -460,7 +461,7 @@ export default function MediaPlannerCartPage() {
             </div>
           </div>
         ) : (
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_440px] xl:grid-cols-[minmax(0,1fr)_500px]">
             {/* Cart list — mobile order 1 */}
             <div className="order-1 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -771,24 +772,21 @@ export default function MediaPlannerCartPage() {
                   )}
                 </Button>
 
-                <Button
-                  type="button"
-                  onClick={checkout}
-                  disabled={checkingOut || summary.count === 0}
-                  className="mt-2.5 h-12 w-full rounded-full bg-slate-950 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
-                >
-                  {checkingOut ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Starting checkout…
-                    </>
-                  ) : (
-                    <>
-                      Checkout
-                      <ArrowRight className="ml-2 h-4 w-4" />
-                    </>
-                  )}
-                </Button>
+                <div className="mt-5">
+                  <FlexPaymentOptions
+                    bookings={selectedItems}
+                    onPayInFull={checkout}
+                    busy={checkingOut}
+                    disabled={summary.count === 0}
+                    payLabel={
+                      <>
+                        Checkout
+                        <ArrowRight className="ml-2 h-4 w-4" />
+                      </>
+                    }
+                    className="mt-2.5 h-12 w-full rounded-full bg-slate-950 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+                  />
+                </div>
 
                 <Button
                   asChild

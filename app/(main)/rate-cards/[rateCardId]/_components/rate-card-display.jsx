@@ -27,6 +27,7 @@ import { format } from "date-fns";
 import { BookOpen, Building2, Calculator, Clock, ShoppingCart, X, Eye, CreditCard, ShoppingBag, Trash2, ArrowLeft, MapPin, Radio, Filter, BadgeCheck, ArrowRight, Globe } from "lucide-react";
 import { getAdTypesForMediaType, getAdTypeById } from "@/lib/ad-types";
 import { buildMediaCheckoutFees } from "@/lib/media-fees";
+import { FlexPaymentOptions } from "@/components/flex/flex-payment-options";
 import {
   DAY_BAND_MON_FRI,
   DAY_BAND_SAT_SUN,
@@ -1980,13 +1981,27 @@ export function RateCardDisplay({
                 <BookOpen className="h-4 w-4 mr-2" />
                 {isSubmitting ? "Booking..." : "Book Only"}
               </Button>
-              <Button 
-                onClick={handlePayment}
-                disabled={isSubmitting || !mediaCampaignName?.trim()}
-              >
-                <CreditCard className="h-4 w-4 mr-2" />
-                {isSubmitting ? "Processing..." : "Make Payment"}
-              </Button>
+              <FlexPaymentOptions
+                bookings={[
+                  {
+                    title: mediaCampaignName,
+                    total: periodTotal * (1 + VAT_RATE + NHIL_GETFUND_RATE),
+                    rateCardId: rateCard.id,
+                    mediaType: rateCard.listingType,
+                    startsOn: startDate || null,
+                    endsOn: endDate || null,
+                  },
+                ]}
+                onPayInFull={handlePayment}
+                busy={isSubmitting}
+                disabled={!mediaCampaignName?.trim()}
+                payLabel={
+                  <>
+                    <CreditCard className="mr-2 h-4 w-4" />
+                    Make Payment
+                  </>
+                }
+              />
             </div>
           </div>
         </DialogContent>

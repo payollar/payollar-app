@@ -16,6 +16,7 @@ export function BookingRequestRow({
   href,
   clientName,
   clientEmail,
+  clientImageUrl,
   statusLabel,
   statusClassName,
   amountLabel,
@@ -30,9 +31,17 @@ export function BookingRequestRow({
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950/15"
       )}
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-xs font-semibold text-white">
-        {initials(clientName)}
-      </span>
+      {clientImageUrl ? (
+        <img
+          src={clientImageUrl}
+          alt=""
+          className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-slate-200/80"
+        />
+      ) : (
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-xs font-semibold text-white">
+          {initials(clientName)}
+        </span>
+      )}
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">

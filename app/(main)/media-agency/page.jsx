@@ -10,6 +10,7 @@ import {
   effectiveAgencyMediaType,
   isMediaAgencyAdminEmail,
 } from "@/lib/media-agency-type";
+import { getMediaAgencyForUser } from "@/lib/team";
 
 export default async function MediaAgencyDashboard() {
   const user = await checkUser();
@@ -18,33 +19,36 @@ export default async function MediaAgencyDashboard() {
     redirect("/");
   }
 
-  const mediaAgency = await db.mediaAgency.findUnique({
-    where: { userId: user.id },
-    include: {
-      listings: {
-        where: { status: "ACTIVE" },
-        select: { id: true },
-      },
-      bookings: {
-        take: 5,
-        orderBy: { createdAt: "desc" },
+  const agencyRef = await getMediaAgencyForUser(user.id, { id: true });
+  const mediaAgency = agencyRef
+    ? await db.mediaAgency.findUnique({
+        where: { id: agencyRef.id },
         include: {
-          listing: { select: { id: true, name: true } },
+          listings: {
+            where: { status: "ACTIVE" },
+            select: { id: true },
+          },
+          bookings: {
+            take: 5,
+            orderBy: { createdAt: "desc" },
+            include: {
+              listing: { select: { id: true, name: true } },
+            },
+          },
+          reports: {
+            take: 5,
+            orderBy: { createdAt: "desc" },
+          },
+          _count: {
+            select: {
+              listings: true,
+              bookings: true,
+              reports: true,
+            },
+          },
         },
-      },
-      reports: {
-        take: 5,
-        orderBy: { createdAt: "desc" },
-      },
-      _count: {
-        select: {
-          listings: true,
-          bookings: true,
-          reports: true,
-        },
-      },
-    },
-  });
+      })
+    : null;
 
   if (!mediaAgency) {
     return (

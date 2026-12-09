@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { signUp, signInWithGoogle } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,10 +17,25 @@ import {
   authLinkClass,
 } from "@/components/auth/auth-ui";
 import { cn } from "@/lib/utils";
+import {
+  readTeamInviteToken,
+  storeTeamInviteToken,
+  teamInvitePath,
+} from "@/lib/team-invite-cookie";
 
-export default function SignUpPage() {
+function safeReturnPath(value) {
+  if (!value) return null;
+  if (!value.startsWith("/") || value.startsWith("//")) return null;
+  if (value.startsWith("/sign-in") || value.startsWith("/sign-up")) return null;
+  return value;
+}
+
+function SignUpForm() {
+  const searchParams = useSearchParams();
+  const returnPath = safeReturnPath(searchParams.get("redirect_url"));
+
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => searchParams.get("email") || "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -31,7 +47,12 @@ export default function SignUpPage() {
     const params = new URLSearchParams(window.location.search);
     const ref = (params.get("ref") || params.get("referral") || "").trim().toUpperCase();
     if (ref) setReferralCode(ref);
-  }, []);
+
+    if (returnPath?.startsWith("/invite/")) {
+      const token = returnPath.slice("/invite/".length).split(/[/?#]/)[0];
+      if (token) storeTeamInviteToken(token);
+    }
+  }, [returnPath]);
 
   const getPasswordStrength = (pwd) => {
     if (!pwd) return { strength: 0, label: "", color: "" };
@@ -104,7 +125,16 @@ export default function SignUpPage() {
               window.dispatchEvent(new CustomEvent("auth:session-update"));
             }
 
-            window.location.href = "/verify-email";
+            const inviteToken = readTeamInviteToken();
+            const invitePath = teamInvitePath(inviteToken);
+            const next =
+              returnPath ||
+              invitePath ||
+              null;
+            const verifyUrl = next
+              ? `/verify-email?redirect_url=${encodeURIComponent(next)}`
+              : "/verify-email";
+            window.location.href = verifyUrl;
           },
           onError: (ctx) => {
             let errorMessage = ctx.error?.message || "Failed to create account. Please try again.";
@@ -153,7 +183,16 @@ export default function SignUpPage() {
           <h2 className="text-3xl font-semibold tracking-tight text-foreground">Create account</h2>
           <p className="text-muted-foreground">
             Already have an account?{" "}
-            <Link href="/sign-in" className={authLinkClass}>
+            <Link
+              href={
+                returnPath
+                  ? `/sign-in?redirect_url=${encodeURIComponent(returnPath)}${
+                      email ? `&email=${encodeURIComponent(email)}` : ""
+                    }`
+                  : "/sign-in"
+              }
+              className={authLinkClass}
+            >
               Sign in
             </Link>
           </p>
@@ -332,7 +371,12 @@ export default function SignUpPage() {
           onClick={async () => {
             try {
               setIsLoading(true);
-              await signInWithGoogle("/verify-email?source=google");
+              const inviteToken = readTeamInviteToken();
+              const invitePath = teamInvitePath(inviteToken);
+              const next = returnPath || invitePath;
+              const verifyQs = new URLSearchParams({ source: "google" });
+              if (next) verifyQs.set("redirect_url", next);
+              await signInWithGoogle(`/verify-email?${verifyQs.toString()}`);
             } catch (error) {
               console.error("Google sign-in error:", error);
               toast.error("Failed to sign in with Google. Please try again.");
@@ -375,5 +419,20 @@ export default function SignUpPage() {
         </p>
       </div>
     </AuthSplitLayout>
+  );
+}
+
+export default function SignUpPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-dvh flex-col items-center justify-center bg-background text-foreground">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="mt-4 text-sm text-muted-foreground">Loading…</p>
+        </div>
+      }
+    >
+      <SignUpForm />
+    </Suspense>
   );
 }

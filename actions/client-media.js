@@ -487,6 +487,310 @@ export async function getClientMediaInvoices() {
 }
 
 /**
+ * Single media campaign detail for the authenticated client.
+ * bookingType: MEDIA | RATE_CARD
+ */
+export async function getClientMediaCampaignDetail(bookingType, id) {
+  try {
+    const authResult = await getAuthUserId();
+    if (!authResult?.userId) {
+      return { success: false, error: "Unauthorized" };
+    }
+
+    const user = await db.user.findUnique({
+      where: { id: authResult.userId, role: "CLIENT" },
+      select: { email: true },
+    });
+    if (!user?.email) {
+      return { success: false, error: "Client not found" };
+    }
+
+    const type = String(bookingType || "").toUpperCase();
+    const emailMatch = { equals: user.email, mode: "insensitive" };
+    const invoiceIds = (
+      await db.mediaInvoice.findMany({
+        where: { clientId: authResult.userId },
+        select: { id: true },
+      })
+    ).map((invoice) => invoice.id);
+
+    const { groupRateCardRequests } = await import("@/lib/media-booking-groups");
+    const { getClientMediaCampaignAssets } = await import(
+      "@/actions/media-campaign-assets"
+    );
+
+    let booking = null;
+    let siblingBookings = [];
+    let requestTotal = null;
+    let campaignLabel = null;
+    let bookingTypeNorm = null;
+
+    if (type === "MEDIA" || type === "MEDIA_BOOKING") {
+      bookingTypeNorm = "MEDIA";
+      booking = await db.mediaBooking.findFirst({
+        where: { id, clientEmail: emailMatch },
+        include: {
+          listing: {
+            select: {
+              id: true,
+              name: true,
+              listingType: true,
+              location: true,
+              imageUrl: true,
+            },
+          },
+          agency: {
+            select: {
+              id: true,
+              agencyName: true,
+              contactName: true,
+            },
+          },
+        },
+      });
+      if (!booking) return { success: false, error: "Not found" };
+      siblingBookings = [booking];
+      requestTotal = booking.totalAmount;
+      campaignLabel = booking.packageName || booking.listing?.name || null;
+    } else if (type === "RATE_CARD" || type === "RATE_CARD_BOOKING") {
+      bookingTypeNorm = "RATE_CARD";
+      const rateCardInclude = {
+        rateCard: {
+          select: {
+            id: true,
+            title: true,
+            listingType: true,
+            location: true,
+            imageUrl: true,
+          },
+        },
+        agency: {
+          select: {
+            id: true,
+            agencyName: true,
+            contactName: true,
+          },
+        },
+        mediaInvoice: {
+          select: {
+            id: true,
+            invoiceNumber: true,
+            amount: true,
+            currency: true,
+            status: true,
+            paidAt: true,
+          },
+        },
+        row: {
+          include: {
+            table: {
+              include: {
+                section: { select: { title: true } },
+              },
+            },
+          },
+        },
+      };
+
+      booking = await db.rateCardBookingItem.findFirst({
+        where: {
+          id,
+          OR: [
+            { clientEmail: emailMatch },
+            ...(invoiceIds.length
+              ? [{ mediaInvoiceId: { in: invoiceIds } }]
+              : []),
+          ],
+        },
+        include: rateCardInclude,
+      });
+      if (!booking) return { success: false, error: "Not found" };
+
+      let candidates = [];
+      if (booking.mediaInvoiceId) {
+        candidates = await db.rateCardBookingItem.findMany({
+          where: {
+            mediaInvoiceId: booking.mediaInvoiceId,
+            OR: [
+              { clientEmail: emailMatch },
+              { mediaInvoiceId: { in: invoiceIds } },
+            ],
+          },
+          include: rateCardInclude,
+          orderBy: { createdAt: "asc" },
+        });
+      } else {
+        candidates = await db.rateCardBookingItem.findMany({
+          where: {
+            clientEmail: emailMatch,
+            rateCardId: booking.rateCardId,
+            status: booking.status,
+          },
+          include: rateCardInclude,
+          orderBy: { createdAt: "desc" },
+          take: 40,
+        });
+        const grouped = groupRateCardRequests(candidates);
+        const match =
+          grouped.find((group) =>
+            group.items.some((item) => item.id === booking.id)
+          ) || null;
+        candidates = match?.items || [booking];
+      }
+
+      siblingBookings = candidates.length ? candidates : [booking];
+      const groupTotal = siblingBookings.reduce(
+        (sum, item) => sum + (Number(item.totalAmount) || 0),
+        0
+      );
+      requestTotal =
+        booking.mediaInvoice?.amount != null
+          ? booking.mediaInvoice.amount
+          : groupTotal;
+      campaignLabel =
+        booking.mediaCampaignName ||
+        siblingBookings.find((item) => item.mediaCampaignName)
+          ?.mediaCampaignName ||
+        booking.rateCard?.title ||
+        null;
+    } else {
+      return { success: false, error: "Invalid booking type" };
+    }
+
+    const siblingIds = siblingBookings.map((item) => item.id);
+    const [
+      assetsResult,
+      certificatesResult,
+      reportsResult,
+    ] = await Promise.all([
+      getClientMediaCampaignAssets(),
+      getClientTransmissionCertificates(),
+      getClientCampaignReports(),
+    ]);
+    const assets = (assetsResult.success ? assetsResult.assets : []).filter(
+      (asset) =>
+        asset.bookingType === bookingTypeNorm &&
+        siblingIds.includes(asset.bookingId)
+    );
+    const certificates = (
+      certificatesResult.success ? certificatesResult.certificates : []
+    ).filter((cert) => siblingIds.includes(cert.bookingId));
+    const reports = (reportsResult.success ? reportsResult.reports : []).filter(
+      (report) => siblingIds.includes(report.bookingId)
+    );
+
+    let notesMeta = null;
+    try {
+      notesMeta =
+        booking.notes && typeof booking.notes === "string"
+          ? JSON.parse(booking.notes)
+          : booking.notes && typeof booking.notes === "object"
+            ? booking.notes
+            : null;
+    } catch {
+      notesMeta = null;
+    }
+    const source = notesMeta?.source || null;
+    const awaitingPayment =
+      booking.status === "PENDING" &&
+      (bookingTypeNorm === "MEDIA" ||
+        source === "media_planner_cart_negotiate" ||
+        !source);
+
+    const toNumber = (value) =>
+      value == null || value === "" ? null : Number(value);
+
+    const serialize = (item) => ({
+      ...item,
+      totalAmount: toNumber(item.totalAmount),
+      packagePrice: toNumber(item.packagePrice),
+      snapshotPrice: toNumber(item.snapshotPrice),
+      quantity: toNumber(item.quantity) ?? item.quantity ?? null,
+      slots: toNumber(item.slots) ?? item.slots ?? null,
+      startDate: item.startDate ? new Date(item.startDate).toISOString() : null,
+      endDate: item.endDate ? new Date(item.endDate).toISOString() : null,
+      createdAt: item.createdAt
+        ? new Date(item.createdAt).toISOString()
+        : null,
+      updatedAt: item.updatedAt
+        ? new Date(item.updatedAt).toISOString()
+        : null,
+      paidAt: item.paidAt ? new Date(item.paidAt).toISOString() : null,
+      mediaInvoice: item.mediaInvoice
+        ? {
+            ...item.mediaInvoice,
+            amount: toNumber(item.mediaInvoice.amount),
+            paidAt: item.mediaInvoice.paidAt
+              ? new Date(item.mediaInvoice.paidAt).toISOString()
+              : null,
+          }
+        : null,
+    });
+
+    const primary = serialize(booking);
+    const listing =
+      bookingTypeNorm === "RATE_CARD"
+        ? {
+            id: booking.rateCard?.id,
+            name: booking.rateCard?.title,
+            listingType: booking.rateCard?.listingType || "DIGITAL",
+            location: booking.rateCard?.location,
+            imageUrl: booking.rateCard?.imageUrl,
+          }
+        : booking.listing;
+
+    return {
+      success: true,
+      bookingType: bookingTypeNorm,
+      booking: {
+        ...primary,
+        listing,
+        mediaCampaignName: booking.mediaCampaignName || null,
+        packageName:
+          booking.mediaCampaignName ||
+          booking.packageName ||
+          booking.snapshotDescription ||
+          listing?.name ||
+          null,
+        slots: booking.slots ?? booking.quantity ?? null,
+        quantity: booking.quantity ?? booking.slots ?? null,
+        rateCardId: booking.rateCardId || booking.rateCard?.id || null,
+        notesMeta,
+        awaitingPayment,
+        canEditCampaign: awaitingPayment && bookingTypeNorm === "RATE_CARD",
+        mediaInvoiceId:
+          booking.mediaInvoiceId || booking.mediaInvoice?.id || null,
+        mediaInvoiceNumber: booking.mediaInvoice?.invoiceNumber || null,
+        snapshotDescription: booking.snapshotDescription || null,
+        snapshotPrice: booking.snapshotPrice ?? null,
+        row: booking.row || null,
+        rateCard: booking.rateCard || null,
+      },
+      siblingBookings: siblingBookings.map(serialize),
+      campaignLabel,
+      requestTotal,
+      assets,
+      certificates,
+      reports,
+      negotiateHref:
+        booking.status === "PENDING" && !booking.mediaInvoiceId
+          ? `/client/media/negotiate/start/${
+              bookingTypeNorm === "RATE_CARD"
+                ? "RATE_CARD_BOOKING"
+                : "MEDIA_BOOKING"
+            }/${booking.id}`
+          : null,
+    };
+  } catch (error) {
+    console.error("Error fetching client media campaign detail:", error);
+    return {
+      success: false,
+      error: error.message || "Failed to fetch campaign",
+    };
+  }
+}
+
+/**
  * Get all client media library data (bookings, certificates, reports, invoices, assets)
  */
 export async function getClientMediaLibrary() {

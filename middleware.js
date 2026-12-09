@@ -51,6 +51,8 @@ const isPublicRoute = (pathname) => {
     "/media-agency/sign-up",
     "/forgot-password",
     "/reset-password",
+    "/invite",
+    "/verify-email",
     "/api/webhooks",
     "/api/auth", // All Better Auth routes including /api/auth/check-session
     "/api/mcp",
@@ -106,6 +108,24 @@ export async function middleware(req) {
     // For non-API public routes, check if user is already authenticated
     const sessionCookie = getSessionCookie(req);
     if (sessionCookie) {
+      // Keep invite + verify pages reachable while signed in.
+      if (pathname.startsWith("/invite") || pathname.startsWith("/verify-email")) {
+        return captureReferralCookie(req, nextWithPathname(req));
+      }
+
+      // Honor redirect_url after auth when already signed in (e.g. team invites).
+      const redirectUrl = req.nextUrl.searchParams.get("redirect_url");
+      if (
+        redirectUrl &&
+        redirectUrl.startsWith("/") &&
+        !redirectUrl.startsWith("//")
+      ) {
+        return captureReferralCookie(
+          req,
+          withPathname(req, NextResponse.redirect(new URL(redirectUrl, req.url)))
+        );
+      }
+
       // Media agency auth pages should land in the agency dashboard, not home.
       if (
         pathname.startsWith("/media-agency/sign-in") ||

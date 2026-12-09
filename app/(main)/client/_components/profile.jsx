@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { updateClientProfile } from "@/actions/patient";
 import { ClientPageShell, clientCardClass } from "./client-page-shell";
+import { TeamPanel } from "@/components/team/team-panel";
 import { cn, uploadThingResultToUrl } from "@/lib/utils";
 import {
   CREATOR_SOCIAL_PLATFORMS,
@@ -168,6 +169,7 @@ export function ClientProfile({ user }) {
       description="Manage your buyer profile — name and photo used across bookings and messages."
       actions={<div className="hidden sm:block">{saveButton}</div>}
     >
+      <div className="space-y-4">
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(240px,280px)_minmax(0,1fr)]">
         {/* Summary */}
         <aside className="space-y-4 lg:sticky lg:top-4">
@@ -419,6 +421,10 @@ export function ClientProfile({ user }) {
             </div>
           </div>
         </section>
+
+      </div>
+
+        <TeamPanel kind="CLIENT" cardClassName={cn(clientCardClass, "p-4 sm:p-5")} />
       </div>
     </ClientPageShell>
   );

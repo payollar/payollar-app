@@ -814,7 +814,7 @@ function ThreadPane({
                 ) : null}
                 <MessageErrorBoundary fallback={message.body || "Message unavailable"}>
                   {message.kind === "INVOICE" && message.invoice ? (
-                    <div className={message.mine ? "flex justify-end" : "flex items-end gap-2"}>
+                <div className={message.mine ? "flex justify-end" : "flex items-end gap-2"}>
                       {message.mine ? null : <LinkedAvatar person={thread.other} className="h-7 w-7" />}
                       <InvoiceMessageCard
                         invoice={message.invoice}

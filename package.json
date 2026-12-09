@@ -13,7 +13,8 @@
     "sync:tiktok": "node --env-file=.env scripts/sync-tiktok-stats.mjs",
     "sync:meta": "node --env-file=.env scripts/sync-meta-stats.mjs",
     "predeploy:socials": "node --env-file=.env scripts/predeploy-social-check.mjs",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test:flex": "node --experimental-default-type=module --test lib/flex/money.test.js lib/flex/status.test.js lib/flex/quote.test.js lib/flex/settle.test.js lib/flex/phase-e.test.js lib/flex/phase-f.test.js"
   },
   "dependencies": {
     "@ai-sdk/groq": "^2.0.32",

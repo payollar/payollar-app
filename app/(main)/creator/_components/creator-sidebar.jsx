@@ -18,6 +18,7 @@ import {
   HelpCircle,
   LogOut,
   Gift,
+  Landmark,
   Wallet,
   Package,
   Trophy,
@@ -132,13 +133,20 @@ const menuItems = [
   },
 ];
 
-export function CreatorSidebar() {
+export function CreatorSidebar({ flexEnabled = false }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const unreadMessages = useUnreadMessages();
   const unreadLabel = formatUnreadBadge(unreadMessages);
   const actionableOrders = useActionableOrders();
   const ordersLabel = formatOrdersBadge(actionableOrders);
+  const items = flexEnabled
+    ? menuItems.flatMap((item) =>
+        item.href === "/creator/bookings"
+          ? [item, { title: "Payollar Flex", icon: Landmark, href: "/creator/flex" }]
+          : [item]
+      )
+    : menuItems;
 
   const handleSignOut = async () => {
     try {
@@ -191,7 +199,7 @@ export function CreatorSidebar() {
         <SidebarGroup className="py-1">
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {menuItems.map((item) => {
+              {items.map((item) => {
                 if (item.children) {
                   return (
                     <SidebarGroupMenu

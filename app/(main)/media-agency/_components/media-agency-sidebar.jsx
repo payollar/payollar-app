@@ -19,6 +19,7 @@ import {
   MessageCircle,
   Percent,
   CalendarDays,
+  Landmark,
 } from "lucide-react";
 import {
   Sidebar,
@@ -70,11 +71,16 @@ const menuItems = [
   { title: "Settings", icon: Settings, href: "/media-agency/settings" },
 ];
 
-export function MediaAgencySidebar() {
+export function MediaAgencySidebar({ flexEnabled = false }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const [showSmartRateCard, setShowSmartRateCard] = useState(true);
   const [showCustomPackages, setShowCustomPackages] = useState(true);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,6 +112,13 @@ export function MediaAgencySidebar() {
       }),
     [showSmartRateCard, showCustomPackages]
   );
+  const items = flexEnabled
+    ? visibleItems.flatMap((item) =>
+        item.href === "/media-agency/negotiations"
+          ? [item, { title: "Payollar Flex", icon: Landmark, href: "/media-agency/flex" }]
+          : [item]
+      )
+    : visibleItems;
 
   const handleSignOut = async () => {
     try {
@@ -158,7 +171,7 @@ export function MediaAgencySidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {visibleItems.map((item) => {
+              {items.map((item) => {
                 const isActive =
                   pathname === item.href ||
                   (item.href !== "/media-agency" && pathname?.startsWith(item.href));
@@ -208,7 +221,18 @@ export function MediaAgencySidebar() {
                 Short tour of each page — set up, sell, and deliver.
               </p>
               <div className="relative mt-3 inline-flex">
-                <MetalFx variant="button" preset="chromatic" theme="dark" strength={0.9}>
+                {/* MetalFx swaps DOM after mount — render plain link on SSR to avoid hydration mismatch */}
+                {mounted ? (
+                  <MetalFx variant="button" preset="chromatic" theme="dark" strength={0.9}>
+                    <Link
+                      href="/media-agency/get-started"
+                      onClick={() => setOpenMobile(false)}
+                      className="inline-flex h-8 items-center rounded-full bg-slate-950 px-3.5 text-xs font-semibold text-white transition hover:bg-black"
+                    >
+                      Open guide
+                    </Link>
+                  </MetalFx>
+                ) : (
                   <Link
                     href="/media-agency/get-started"
                     onClick={() => setOpenMobile(false)}
@@ -216,7 +240,7 @@ export function MediaAgencySidebar() {
                   >
                     Open guide
                   </Link>
-                </MetalFx>
+                )}
               </div>
             </div>
           </BorderBeam>

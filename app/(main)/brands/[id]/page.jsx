@@ -54,8 +54,33 @@ function SideStat({ icon: Icon, label, value }) {
   );
 }
 
-export default async function BrandProfilePage({ params }) {
+function safeInternalPath(value) {
+  const path = String(value || "").trim();
+  if (!path.startsWith("/") || path.startsWith("//")) return null;
+  if (path.includes("://")) return null;
+  return path;
+}
+
+function brandBackLink({ returnTo, returnLabel, viewerRole }) {
+  const href = safeInternalPath(returnTo);
+  if (href) {
+    return {
+      href,
+      label: String(returnLabel || "").trim() || "Back",
+    };
+  }
+  if (viewerRole === "MEDIA_AGENCY") {
+    return { href: "/media-agency/requests", label: "Back to requests" };
+  }
+  if (viewerRole === "CLIENT") {
+    return { href: "/client", label: "Back to dashboard" };
+  }
+  return { href: "/campaigns", label: "Back to campaigns" };
+}
+
+export default async function BrandProfilePage({ params, searchParams }) {
   const { id } = await params;
+  const query = (await searchParams) || {};
 
   const auth = await getAuthUserId().catch(() => null);
   if (!auth?.userId) redirect(`/sign-in?redirect_url=/brands/${id}`);
@@ -84,11 +109,17 @@ export default async function BrandProfilePage({ params }) {
     myReview,
   } = profile;
 
+  const back = brandBackLink({
+    returnTo: query.returnTo,
+    returnLabel: query.returnLabel,
+    viewerRole,
+  });
+
   return (
     <div className="mx-auto max-w-5xl px-4 pb-16 pt-4 md:pt-6">
-      <Link href="/campaigns" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-950">
+      <Link href={back.href} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-950">
         <ArrowLeft className="h-4 w-4" />
-        Back to campaigns
+        {back.label}
       </Link>
 
       <section className="mt-4 overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)]">

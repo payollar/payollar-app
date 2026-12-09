@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { updateMediaAgencySettings } from "@/actions/media-agency";
+import { TeamPanel } from "@/components/team/team-panel";
 import { DASHBOARD_CARD_CLASS } from "@/lib/dashboard-theme";
 import { cn, uploadThingResultToUrl } from "@/lib/utils";
 
@@ -488,6 +489,11 @@ export function MediaAgencySettingsForm({ agency, isMediaAdmin = false }) {
           </div>
         </div>
       </div>
+
+      <TeamPanel
+        kind="MEDIA_AGENCY"
+        cardClassName={cn(DASHBOARD_CARD_CLASS, "p-4 sm:p-5")}
+      />
     </div>
   );
 }

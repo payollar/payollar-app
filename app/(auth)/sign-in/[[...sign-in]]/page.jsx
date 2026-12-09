@@ -30,7 +30,7 @@ function SignInForm() {
       : null;
   const redirectUrl = returnPath || "/onboarding";
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => searchParams.get("email") || "");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -149,7 +149,16 @@ function SignInForm() {
           <h2 className="text-3xl font-semibold tracking-tight text-foreground">Sign in</h2>
           <p className="text-muted-foreground">
             Don&apos;t have an account?{" "}
-            <Link href="/sign-up" className={authLinkClass}>
+            <Link
+              href={
+                returnPath
+                  ? `/sign-up?redirect_url=${encodeURIComponent(returnPath)}${
+                      email ? `&email=${encodeURIComponent(email)}` : ""
+                    }`
+                  : "/sign-up"
+              }
+              className={authLinkClass}
+            >
               Sign up
             </Link>
           </p>

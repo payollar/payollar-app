@@ -249,7 +249,12 @@ function PlannerCampaignNotes({ data, collapsible }) {
   );
 }
 
-export function BookingNotes({ notes, className, collapsible = false }) {
+export function BookingNotes({
+  notes,
+  className,
+  collapsible = false,
+  omitPlannerBrief = false,
+}) {
   const parsed = parseNotes(notes);
   if (parsed.kind === "empty") return null;
 
@@ -263,6 +268,37 @@ export function BookingNotes({ notes, className, collapsible = false }) {
       data.audienceLabels ||
       data.adFormatLabel ||
       (Array.isArray(data.flights) && data.flights.length > 0);
+
+    if (isPlanner && omitPlannerBrief) {
+      const flights = Array.isArray(data.flights) ? data.flights : [];
+      if (flights.length <= 1) return null;
+      return (
+        <div className={className}>
+          <SectionPanel
+            title="Campaign brief"
+            subtitle="Additional flights"
+            collapsible={collapsible}
+            defaultOpen={false}
+          >
+            <ul className="space-y-1.5">
+              {flights.map((flight, index) => (
+                <li
+                  key={flight.cartItemId || `${flight.adFormatLabel}-${index}`}
+                  className="flex items-center justify-between gap-3 text-sm"
+                >
+                  <span className="truncate font-medium text-slate-800">
+                    {flight.adFormatLabel || `Flight ${index + 1}`}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-slate-600">
+                    {money(flight.total)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </SectionPanel>
+        </div>
+      );
+    }
 
     if (isPlanner) {
       return (

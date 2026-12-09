@@ -1,6 +1,7 @@
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { NotificationBell } from "@/components/notification-bell";
 import { DashboardTopNav } from "@/components/dashboard-top-nav";
+import { DashboardAccountLabel } from "@/components/dashboard-account-label";
 import { cn } from "@/lib/utils";
 
 /**
@@ -41,11 +42,9 @@ export function DashboardShell({ sidebar, children, panelAttr, railTone = "dark"
               >
                 <header className="relative z-40 flex h-12 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 md:px-4">
                   <SidebarTrigger className="size-9 shrink-0 text-slate-700 hover:bg-slate-100 hover:text-slate-950 md:hidden" />
-                  <span className="text-sm font-semibold text-slate-950 md:hidden">
-                    Menu
-                  </span>
+                  <DashboardAccountLabel className="min-w-0" />
                   <DashboardTopNav />
-                  <div className="relative z-10 ml-auto flex shrink-0 items-center gap-1">
+                  <div className="relative z-10 ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
                     <NotificationBell />
                   </div>
                 </header>

@@ -47,7 +47,18 @@ export async function GET(request) {
       try {
         const dbUser = await db.user.findUnique({
           where: { id: session.user.id },
-          select: { role: true, name: true, email: true, imageUrl: true },
+          select: {
+            role: true,
+            name: true,
+            email: true,
+            imageUrl: true,
+            companyName: true,
+            username: true,
+            specialty: true,
+            mediaAgency: {
+              select: { agencyName: true },
+            },
+          },
         });
         if (dbUser) {
           user = {
@@ -56,6 +67,10 @@ export async function GET(request) {
             name: dbUser.name || session.user.name,
             email: dbUser.email || session.user.email,
             image: dbUser.imageUrl || session.user.image,
+            companyName: dbUser.companyName || null,
+            username: dbUser.username || null,
+            specialty: dbUser.specialty || null,
+            agencyName: dbUser.mediaAgency?.agencyName || null,
           };
         }
       } catch {

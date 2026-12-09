@@ -1,4 +1,5 @@
 import { DashboardShell } from "@/components/dashboard-shell";
+import { isFlexPaymentsEnabled } from "@/lib/flex/config";
 import { CreatorSidebar } from "./_components/creator-sidebar";
 
 export const metadata = {
@@ -8,7 +9,7 @@ export const metadata = {
 
 export default function CreatorDashboardLayout({ children }) {
   return (
-    <DashboardShell sidebar={<CreatorSidebar />} panelAttr="data-creator-dashboard-nav">
+    <DashboardShell sidebar={<CreatorSidebar flexEnabled={isFlexPaymentsEnabled()} />} panelAttr="data-creator-dashboard-nav">
       {children}
     </DashboardShell>
   );

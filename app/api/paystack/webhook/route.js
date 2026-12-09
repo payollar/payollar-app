@@ -37,6 +37,20 @@ export async function POST(request) {
     const data = event.data || {};
     const metadata = data.metadata || {};
 
+    if (metadata.purpose === "FLEX_PAYMENT") {
+      const { settleFlexPayment } = await import("@/lib/flex/settle-payment");
+      const settled = await settleFlexPayment({
+        reference: data.reference || null,
+        paymentId: metadata.paymentId || null,
+      });
+      return NextResponse.json({
+        received: true,
+        settled: settled.ok,
+        duplicate: Boolean(settled.duplicate),
+        error: settled.ok ? undefined : settled.error,
+      });
+    }
+
     // Sponsor payments for event orders are held by Payollar until release.
     if (metadata.purpose === "EVENT_ORDER") {
       const settled = await settleEventOrderPayment(data.reference || null);

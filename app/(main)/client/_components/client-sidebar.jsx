@@ -16,6 +16,7 @@ import {
   HelpCircle,
   LogOut,
   Wallet,
+  Landmark,
   Megaphone,
   Package,
   Scale,
@@ -96,13 +97,20 @@ const menuItems = [
   { title: "Settings", icon: Settings, href: "/client/settings" },
 ];
 
-export function ClientSidebar({ setup = null }) {
+export function ClientSidebar({ setup = null, flexEnabled = false }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const unreadMessages = useUnreadMessages();
   const unreadLabel = formatUnreadBadge(unreadMessages);
   const actionableOrders = useActionableOrders();
   const ordersLabel = formatOrdersBadge(actionableOrders);
+  const items = flexEnabled
+    ? menuItems.flatMap((item) =>
+        item.href === "/client/media"
+          ? [item, { title: "Payments & Financing", icon: Landmark, href: "/client/financing" }]
+          : [item]
+      )
+    : menuItems;
 
   const handleSignOut = async () => {
     try {
@@ -156,7 +164,7 @@ export function ClientSidebar({ setup = null }) {
         <SidebarGroup className="py-1">
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {menuItems.map((item) => {
+              {items.map((item) => {
                 if (item.children) {
                   return (
                     <SidebarGroupMenu

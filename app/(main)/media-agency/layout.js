@@ -2,6 +2,7 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { MediaAgencySidebar } from "./_components/media-agency-sidebar";
 import { MediaAgencyTypeGate } from "./_components/media-agency-type-gate";
 import { checkUser } from "@/lib/checkUser";
+import { isFlexPaymentsEnabled } from "@/lib/flex/config";
 import { redirect } from "next/navigation";
 
 export const metadata = {
@@ -22,7 +23,7 @@ export default async function MediaAgencyDashboardLayout({ children }) {
 
   return (
     <DashboardShell
-      sidebar={<MediaAgencySidebar />}
+      sidebar={<MediaAgencySidebar flexEnabled={isFlexPaymentsEnabled()} />}
       panelAttr="data-media-agency-dashboard-nav"
     >
       <MediaAgencyTypeGate>{children}</MediaAgencyTypeGate>
