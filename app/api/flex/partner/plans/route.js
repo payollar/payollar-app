@@ -4,11 +4,18 @@ import { pesewasToGhs } from "@/lib/flex/money";
 import { presentInstallment, presentMilestone } from "@/lib/flex/present";
 import { requireFlexPartner } from "@/lib/flex/partner-session";
 
-export async function GET() {
+export async function GET(request) {
   const partner = await requireFlexPartner();
   if (!partner) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const bookingWhere = partner.agencyId ? { agencyId: partner.agencyId } : { creatorId: partner.creatorId };
+  const pendingWhere = partner.agencyId
+    ? { status: "PENDING", agencyId: partner.agencyId }
+    : { status: "PENDING", creatorId: partner.creatorId };
+  if (new URL(request.url).searchParams.get("countOnly") === "1") {
+    const pendingCount = await db.flexApproval.count({ where: pendingWhere });
+    return NextResponse.json({ pendingCount });
+  }
   const plans = await db.flexPaymentPlan.findMany({
     where: { bookings: { some: bookingWhere } },
     orderBy: { createdAt: "desc" },

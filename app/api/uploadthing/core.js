@@ -94,6 +94,24 @@ export const ourFileRouter = {
       size: file.size,
     };
   }),
+  /** Media agency: photo/PDF of a paper rate card for AI import */
+  rateCardImport: f(
+    {
+      image: { maxFileSize: "12MB", maxFileCount: 4 },
+      pdf: { maxFileSize: "12MB", maxFileCount: 2 },
+    },
+    {
+      awaitServerData: false,
+    }
+  ).onUploadComplete(async ({ file }) => {
+    return {
+      url: file.url || `https://utfs.io/f/${file.key}`,
+      key: file.key,
+      type: file.type,
+      name: file.name,
+      size: file.size,
+    };
+  }),
   /** Client media creatives: TVC, jingle, produced spots, stills (multi) */
   mediaCampaignAsset: f(
     {

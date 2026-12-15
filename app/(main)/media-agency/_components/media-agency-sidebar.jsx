@@ -29,6 +29,7 @@ import {
   SidebarGroupContent,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
@@ -41,6 +42,7 @@ import {
   agencyUsesCustomPackages,
   agencyUsesSmartRateCard,
 } from "@/lib/media-agency-type";
+import { useFlexMenuEnabled } from "@/hooks/use-flex-menu";
 
 const menuItems = [
   { title: "Dashboard", icon: LayoutDashboard, href: "/media-agency" },
@@ -74,8 +76,10 @@ const menuItems = [
 export function MediaAgencySidebar({ flexEnabled = false }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
+  const flexOn = useFlexMenuEnabled(flexEnabled);
   const [showSmartRateCard, setShowSmartRateCard] = useState(true);
   const [showCustomPackages, setShowCustomPackages] = useState(true);
+  const [flexPending, setFlexPending] = useState(0);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -103,6 +107,26 @@ export function MediaAgencySidebar({ flexEnabled = false }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!flexOn) return undefined;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const response = await fetch("/api/flex/partner/plans?countOnly=1");
+        const data = await response.json().catch(() => ({}));
+        if (!cancelled && response.ok) setFlexPending(Number(data.pendingCount) || 0);
+      } catch {
+        /* the menu still works without the count */
+      }
+    };
+    load();
+    const timer = setInterval(load, 20000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [flexOn, pathname]);
+
   const visibleItems = useMemo(
     () =>
       menuItems.filter((item) => {
@@ -112,7 +136,7 @@ export function MediaAgencySidebar({ flexEnabled = false }) {
       }),
     [showSmartRateCard, showCustomPackages]
   );
-  const items = flexEnabled
+  const items = flexOn
     ? visibleItems.flatMap((item) =>
         item.href === "/media-agency/negotiations"
           ? [item, { title: "Payollar Flex", icon: Landmark, href: "/media-agency/flex" }]
@@ -175,12 +199,13 @@ export function MediaAgencySidebar({ flexEnabled = false }) {
                 const isActive =
                   pathname === item.href ||
                   (item.href !== "/media-agency" && pathname?.startsWith(item.href));
+                const pending = item.href === "/media-agency/flex" ? flexPending : 0;
                 return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
                       asChild
                       isActive={isActive}
-                      tooltip={item.title}
+                      tooltip={pending ? `${item.title} (${pending})` : item.title}
                       className={
                         isActive
                           ? "rounded-xl !h-10 !bg-transparent font-medium !text-[#8eb7ff] hover:!bg-white/10 hover:!text-[#8eb7ff] data-[active=true]:!bg-transparent data-[active=true]:!text-[#8eb7ff]"
@@ -192,6 +217,11 @@ export function MediaAgencySidebar({ flexEnabled = false }) {
                         <span>{item.title}</span>
                       </Link>
                     </SidebarMenuButton>
+                    {pending > 0 ? (
+                      <SidebarMenuBadge className="!bg-[#0055ff] !text-white peer-hover/menu-button:!text-white peer-data-[active=true]/menu-button:!text-white group-data-[collapsible=icon]:!flex">
+                        {pending > 99 ? "99+" : pending}
+                      </SidebarMenuBadge>
+                    ) : null}
                   </SidebarMenuItem>
                 );
               })}

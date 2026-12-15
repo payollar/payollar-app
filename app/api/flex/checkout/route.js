@@ -9,7 +9,8 @@ import { FlexQuoteError } from "@/lib/flex/quote";
 import { FlexSettleError } from "@/lib/flex/settle";
 
 /**
- * Start a Paystack charge for a Flex deposit, installment, partial payment, or settlement.
+ * A new Flex plan is sent for station approval and does not start a charge.
+ * A planId starts a Paystack charge only after the station has accepted.
  * The schedule is recalculated on the server. This route does not mark the plan paid.
  */
 export async function POST(request) {

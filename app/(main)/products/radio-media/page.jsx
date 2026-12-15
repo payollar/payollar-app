@@ -22,8 +22,15 @@ import { cn } from "@/lib/utils";
 import { ProductsChannelTopBar } from "@/components/products/products-channel-top-bar";
 import { MediaPlannerIntro } from "@/components/products/media-planner-intro";
 import { getPublishedRateCards } from "@/actions/media-agency";
-import { getRateCardSchedulerSlots } from "@/actions/tv-media-airtime";
+import {
+  getRateCardAdFormats,
+  getRateCardSchedulerSlots,
+} from "@/actions/tv-media-airtime";
 import { RADIO_AD_TYPES } from "@/lib/ad-types";
+import {
+  customAdFormatLabelFromId,
+  isCustomAdFormatId,
+} from "@/lib/rate-card-ad-formats";
 import { getSlotRateForSec as getSlotRateForSecBase } from "@/lib/tv-airtime-slots";
 import {
   addMediaPlannerCartItem,
@@ -151,6 +158,8 @@ export default function RadioMediaPage() {
   const [airtimeSlots, setAirtimeSlots] = useState([]);
   const [airtimeSlotsLoading, setAirtimeSlotsLoading] = useState(false);
   const [airtimeSlotsError, setAirtimeSlotsError] = useState(null);
+  const [stationAdFormats, setStationAdFormats] = useState([]);
+  const [stationAdFormatsLoading, setStationAdFormatsLoading] = useState(false);
   const [selectedAirtimeSlotIds, setSelectedAirtimeSlotIds] = useState([]);
 
   // single-select
@@ -334,11 +343,57 @@ export default function RadioMediaPage() {
     [rateCards, selectedRateCardId]
   );
 
-  const radioAdFormats = useMemo(() => {
-    const order = ["produced-spot", "live-read", "lpm", "jingle", "sponsorship"];
-    const byId = Object.fromEntries(RADIO_AD_TYPES.map((t) => [t.id, t]));
-    return order.map((id) => byId[id]).filter(Boolean);
-  }, []);
+  const radioAdFormats = stationAdFormats;
+
+  const resolveAdFormatMeta = (formatId) => {
+    if (!formatId) return null;
+    const fromCard = stationAdFormats.find((t) => t.id === formatId);
+    if (fromCard) return fromCard;
+    const standard = RADIO_AD_TYPES.find((t) => t.id === formatId);
+    if (standard) return { ...standard, kind: "spot" };
+    if (isCustomAdFormatId(formatId)) {
+      const label = customAdFormatLabelFromId(formatId);
+      return {
+        id: formatId,
+        label,
+        fullName: label,
+        isCustom: true,
+        kind: "spot",
+      };
+    }
+    return { id: formatId, label: formatId, fullName: formatId, kind: "spot" };
+  };
+
+  useEffect(() => {
+    if (!selectedRateCardId) {
+      setStationAdFormats([]);
+      setStationAdFormatsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setStationAdFormatsLoading(true);
+    getRateCardAdFormats(selectedRateCardId)
+      .then((res) => {
+        if (cancelled) return;
+        const formats = res?.success ? res.formats || [] : [];
+        setStationAdFormats(formats);
+        setSelectedAdFormatId((prev) => {
+          if (formats.length === 0) return null;
+          if (prev && formats.some((f) => f.id === prev)) return prev;
+          if (formats.length === 1) return formats[0].id;
+          return null;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setStationAdFormats([]);
+      })
+      .finally(() => {
+        if (!cancelled) setStationAdFormatsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRateCardId]);
 
   useEffect(() => {
     if (!selectedRateCardId) return;
@@ -534,7 +589,7 @@ export default function RadioMediaPage() {
   const canSaveDraft = Boolean(mediaCampaignName?.trim());
 
   const buildPlannerItem = () => {
-    const adFormat = radioAdFormats.find((t) => t.id === selectedAdFormatId);
+    const adFormat = resolveAdFormatMeta(selectedAdFormatId);
     const selectedSlots = selectedAirtimeSlotIds
       .map((id) => {
         const slot = airtimeSlots.find((s) => s.id === id);
@@ -785,44 +840,78 @@ export default function RadioMediaPage() {
                     <Radio className="h-4 w-4 text-primary" />
                     Select ad format
                   </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {radioAdFormats.map((format) => {
-                      const selected = selectedAdFormatId === format.id;
-                      const iconSrc = AD_FORMAT_ICON_SRC[format.id];
-                      return (
-                        <button
-                          key={format.id}
-                          type="button"
-                          onClick={() => setSelectedAdFormatId(format.id)}
-                          className={cn(
-                            "rounded-2xl border p-5 text-left transition-all",
-                            selected
-                              ? "border-chart-2/35 bg-chart-2/10 ring-1 ring-chart-2/20"
-                              : "border-border/60 bg-card/70 hover:border-chart-2/25 hover:bg-muted/40"
-                          )}
-                        >
-                          <div
+                  <p className="text-sm text-muted-foreground">
+                    {selectedRateCardId
+                      ? "Formats this station publishes on their rate card — including custom types."
+                      : "Pick a station to see the formats they sell."}
+                  </p>
+                  {!selectedRateCardId ? (
+                    <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+                      Select a station first.
+                    </div>
+                  ) : stationAdFormatsLoading ? (
+                    <div className="flex items-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-8 text-sm text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Loading formats from rate card…
+                    </div>
+                  ) : radioAdFormats.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+                      This station hasn’t published bookable ad formats yet.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {radioAdFormats.map((format) => {
+                        const selected = selectedAdFormatId === format.id;
+                        const iconSrc = AD_FORMAT_ICON_SRC[format.id];
+                        return (
+                          <button
+                            key={format.id}
+                            type="button"
+                            onClick={() => setSelectedAdFormatId(format.id)}
                             className={cn(
-                              "mb-3 flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl transition-colors sm:h-16 sm:w-16",
-                              selected ? "bg-chart-2/15 ring-1 ring-chart-2/25" : "bg-muted/50"
+                              "rounded-2xl border p-5 text-left transition-all",
+                              selected
+                                ? "border-chart-2/35 bg-chart-2/10 ring-1 ring-chart-2/20"
+                                : "border-border/60 bg-card/70 hover:border-chart-2/25 hover:bg-muted/40"
                             )}
                           >
-                            {iconSrc ? (
-                              <img
-                                src={iconSrc}
-                                alt=""
-                                className="h-10 w-10 object-contain dark:opacity-95 sm:h-11 sm:w-11"
-                              />
-                            ) : (
-                              <Radio className="h-8 w-8 text-muted-foreground sm:h-9 sm:w-9" strokeWidth={1.75} />
-                            )}
-                          </div>
-                          <p className="text-base font-semibold text-foreground">{format.label}</p>
-                          <p className="mt-1.5 text-sm text-muted-foreground line-clamp-2">{format.fullName}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                            <div
+                              className={cn(
+                                "mb-3 flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl transition-colors sm:h-16 sm:w-16",
+                                selected
+                                  ? "bg-chart-2/15 ring-1 ring-chart-2/25"
+                                  : "bg-muted/50"
+                              )}
+                            >
+                              {iconSrc ? (
+                                <img
+                                  src={iconSrc}
+                                  alt=""
+                                  className="h-10 w-10 object-contain dark:opacity-95 sm:h-11 sm:w-11"
+                                />
+                              ) : (
+                                <Radio
+                                  className="h-8 w-8 text-muted-foreground sm:h-9 sm:w-9"
+                                  strokeWidth={1.75}
+                                />
+                              )}
+                            </div>
+                            <p className="text-base font-semibold text-foreground">
+                              {format.label}
+                              {format.isCustom ? (
+                                <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+                                  Custom
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="mt-1.5 text-sm text-muted-foreground line-clamp-2">
+                              {format.fullName}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex justify-between pt-2">
@@ -903,7 +992,7 @@ export default function RadioMediaPage() {
                 <CardDescription>
                   Showing slots for:{" "}
                   <span className="font-semibold text-foreground">
-                    {RADIO_AD_TYPES.find((t) => t.id === selectedAdFormatId)?.label ?? selectedAdFormatId}
+                    {resolveAdFormatMeta(selectedAdFormatId)?.label ?? selectedAdFormatId}
                   </span>
                 </CardDescription>
               </CardHeader>
@@ -1151,8 +1240,8 @@ export default function RadioMediaPage() {
                 agencyName={selectedRateCard?.agency?.agencyName}
                 location={selectedRateCard?.location}
                 adFormatLabel={
-                  RADIO_AD_TYPES.find((t) => t.id === selectedAdFormatId)?.label ||
-                  RADIO_AD_TYPES.find((t) => t.id === selectedAdFormatId)?.fullName
+                  resolveAdFormatMeta(selectedAdFormatId)?.label ||
+                  resolveAdFormatMeta(selectedAdFormatId)?.fullName
                 }
                 spotLengthLabel={selectedSingleSpotSec ? `${selectedSingleSpotSec}s` : null}
                 windowStartLabel={

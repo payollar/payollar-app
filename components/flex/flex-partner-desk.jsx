@@ -300,6 +300,7 @@ function IncomingBooking({ plan, booking, onDone }) {
         <p className="mt-3 text-sm text-slate-600">Terms accepted.</p>
       ) : (
         <div className="mt-3 space-y-2">
+          <p className="text-xs text-slate-500">The client can pay after you accept.</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" className="rounded-full bg-slate-950" disabled={Boolean(busy)} onClick={() => send("ACCEPT")}>
               {busy === "ACCEPT" ? "Saving…" : "Accept"}

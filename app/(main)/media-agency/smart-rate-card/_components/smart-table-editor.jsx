@@ -33,12 +33,14 @@ import {
   ArrowUpDown,
   Search,
   Maximize2,
+  Minimize2,
   Copy,
   ChevronDown,
   Clock,
   Layers,
 } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -119,7 +121,7 @@ const getDropdownColor = (index) => {
 /** In-flight locks so React Strict Mode doesn't double-create columns */
 const ensureColumnInFlight = new Set();
 
-export function SmartTableEditor({ table, onUpdate }) {
+export function SmartTableEditor({ table, onUpdate, sectionKind = "spot" }) {
   const [columns, setColumns] = useState([]);
   const [rows, setRows] = useState([]);
   const [editingCell, setEditingCell] = useState(null);
@@ -136,7 +138,57 @@ export function SmartTableEditor({ table, onUpdate }) {
   const [selectedRows, setSelectedRows] = useState(new Set());
   const [pendingUpdates, setPendingUpdates] = useState(new Map()); // Track pending cell updates
   const [savingCurrency, setSavingCurrency] = useState(false);
+  const [applyingGhana, setApplyingGhana] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (!isExpanded) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setIsExpanded(false);
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isExpanded]);
+
+  // Hidden for now — API still available if we re-enable later
+  const showGhanaPack = false;
+
+  const applyGhanaSegments = async () => {
+    if (
+      !window.confirm(
+        "Replace this table’s rows with Ghana TV dayparts (Premium, M1–M4) and Mon–Fri / Sat–Sun times? Existing rates in these rows will be cleared."
+      )
+    ) {
+      return;
+    }
+    setApplyingGhana(true);
+    try {
+      const response = await fetch(
+        `/api/media-agency/rate-cards/tables/${table.id}/apply-ghana-segments`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "full" }),
+        }
+      );
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Failed to apply Ghana segments");
+      }
+      toast.success(`Applied Premium / M1–M4 (${data.applied} rows)`);
+      if (onUpdate) onUpdate();
+    } catch (error) {
+      toast.error(error.message || "Failed to apply Ghana segments");
+    } finally {
+      setApplyingGhana(false);
+    }
+  };
 
   const tableCurrency = getTableCurrency({ columns });
   const currencyColumns = columns.filter((c) => c.dataType === "CURRENCY");
@@ -1195,21 +1247,49 @@ export function SmartTableEditor({ table, onUpdate }) {
   if (!table) return null;
 
   return (
-    <div className="w-full bg-background rounded-lg border overflow-hidden">
+    <>
+      {isExpanded ? (
+        <button
+          type="button"
+          aria-label="Close expanded table"
+          className="fixed inset-0 z-40 cursor-default bg-slate-950/40 backdrop-blur-[1px]"
+          onClick={() => setIsExpanded(false)}
+        />
+      ) : null}
+      <div
+        className={cn(
+          "w-full overflow-hidden rounded-lg border bg-background",
+          isExpanded &&
+            "fixed inset-3 z-50 flex max-h-[calc(100vh-1.5rem)] flex-col rounded-2xl border-slate-200 bg-white shadow-2xl shadow-slate-900/20"
+        )}
+      >
       {/* Table Header Toolbar */}
-      <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/20">
+      <div className="flex shrink-0 items-center justify-between border-b bg-muted/20 px-4 py-2">
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" disabled title="Coming soon">
             <Filter className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" disabled title="Coming soon">
             <ArrowUpDown className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" disabled title="Coming soon">
             <Search className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-            <Maximize2 className="h-4 w-4" />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 w-8 p-0"
+            title={isExpanded ? "Exit full view (Esc)" : "Expand table"}
+            aria-label={isExpanded ? "Exit full view" : "Expand table"}
+            aria-pressed={isExpanded}
+            onClick={() => setIsExpanded((v) => !v)}
+          >
+            {isExpanded ? (
+              <Minimize2 className="h-4 w-4" />
+            ) : (
+              <Maximize2 className="h-4 w-4" />
+            )}
           </Button>
           {/* Bulk Actions */}
           {selectedRows.size > 0 && (
@@ -1655,16 +1735,21 @@ export function SmartTableEditor({ table, onUpdate }) {
       })()}
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      <div
+        className={cn(
+          "overflow-x-auto",
+          isExpanded && "min-h-0 flex-1 overflow-y-auto"
+        )}
+      >
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-b bg-muted/10">
               {/* Checkbox column */}
-              <th className="w-12 p-0">
-                <div className="flex items-center justify-center h-10">
+              <th className="w-14 pl-3 pr-1">
+                <div className="flex h-10 items-center justify-center">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 rounded border-gray-300 cursor-pointer"
+                    className="h-4 w-4 cursor-pointer rounded border-gray-300"
                     checked={selectedRows.size === rows.length && rows.length > 0}
                     onChange={(e) => {
                       if (e.target.checked) {
@@ -1780,11 +1865,11 @@ export function SmartTableEditor({ table, onUpdate }) {
                 className="border-b hover:bg-muted/20 transition-colors group"
               >
                 {/* Checkbox */}
-                <td className="p-0">
-                  <div className="flex items-center justify-center h-[36px]">
+                <td className="pl-3 pr-1">
+                  <div className="flex h-[36px] items-center justify-center">
                     <input
                       type="checkbox"
-                      className="h-4 w-4 rounded border-gray-300 cursor-pointer"
+                      className="h-4 w-4 cursor-pointer rounded border-gray-300"
                       checked={selectedRows.has(row.id)}
                       onChange={(e) => {
                         const newSelected = new Set(selectedRows);
@@ -1944,16 +2029,31 @@ export function SmartTableEditor({ table, onUpdate }) {
       )}
 
       {/* Add another rates row (segment × day band) */}
-      <div className="border-t p-3 bg-muted/5">
+      <div className="shrink-0 space-y-2 border-t bg-muted/5 p-3">
         <Button
           variant="ghost"
-          className="w-full justify-start text-muted-foreground hover:text-foreground hover:bg-muted/30 font-normal"
+          className="w-full justify-start font-normal text-muted-foreground hover:bg-muted/30 hover:text-foreground"
           onClick={handleAddRow}
         >
-          <Plus className="h-4 w-4 mr-2" />
+          <Plus className="mr-2 h-4 w-4" />
           Add rate row
         </Button>
+        {showGhanaPack ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 w-full justify-start rounded-xl border-slate-200 text-sm font-medium text-slate-700"
+            disabled={applyingGhana}
+            onClick={applyGhanaSegments}
+          >
+            <Layers className="mr-2 h-4 w-4" />
+            {applyingGhana
+              ? "Applying Ghana dayparts…"
+              : "Apply Ghana segments (Premium, M1–M4)"}
+          </Button>
+        ) : null}
       </div>
-    </div>
+      </div>
+    </>
   );
 }

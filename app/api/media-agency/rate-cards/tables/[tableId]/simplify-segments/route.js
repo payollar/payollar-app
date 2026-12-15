@@ -8,7 +8,8 @@ import {
 
 /**
  * POST /api/media-agency/rate-cards/tables/[tableId]/simplify-segments
- * Collapse legacy Premium/M1–M4 seed to a Prime starter.
+ * Reset segment options/rows to a Prime starter (optional cleanup).
+ * Ghana stations that sell Premium/M1–M4 should use apply-ghana-segments instead.
  */
 export async function POST(_request, { params }) {
   try {

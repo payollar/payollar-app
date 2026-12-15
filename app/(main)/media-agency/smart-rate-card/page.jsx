@@ -18,6 +18,7 @@ import {
   Building2,
   Loader2,
   FileText,
+  Edit,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -61,6 +62,7 @@ export default function SmartRateCardPage() {
   const [creating, setCreating] = useState(false);
   const [selectedListingId, setSelectedListingId] = useState(null);
   const [selectedRateCardId, setSelectedRateCardId] = useState(null);
+  const [editInfoOpen, setEditInfoOpen] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newListingName, setNewListingName] = useState("");
   const [selectedListingType, setSelectedListingType] = useState("");
@@ -455,55 +457,79 @@ export default function SmartRateCardPage() {
                 const active = selectedListingId === listing.id;
                 return (
                   <li key={listing.id}>
-                    <button
-                      type="button"
-                      onClick={() => selectStation(listing.id)}
+                    <div
                       className={cn(
-                        "flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition",
+                        "group flex items-start gap-1 rounded-xl transition",
                         active
                           ? "bg-[#eef2ff] text-slate-950"
                           : "hover:bg-slate-50"
                       )}
                     >
-                      <span
-                        className={cn(
-                          "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
-                          active
-                            ? "bg-white text-[#0055ff]"
-                            : "bg-slate-100 text-slate-500"
-                        )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditInfoOpen(false);
+                          selectStation(listing.id);
+                        }}
+                        className="flex min-w-0 flex-1 items-start gap-2.5 px-3 py-2.5 text-left"
                       >
-                        <TypeIcon
-                          type={listing.listingType}
-                          className="h-3.5 w-3.5"
-                        />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold">
-                          {listing.name}
-                        </p>
-                        <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                          {listing.listingType}
-                          {listing.location ? ` · ${listing.location}` : ""}
-                        </p>
-                        <p
+                        <span
                           className={cn(
-                            "mt-1 text-[11px] font-medium",
-                            primary?.isPublished
-                              ? "text-emerald-600"
-                              : primary
-                                ? "text-slate-400"
-                                : "text-amber-600"
+                            "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+                            active
+                              ? "bg-white text-[#0055ff]"
+                              : "bg-slate-100 text-slate-500"
                           )}
                         >
-                          {!primary
-                            ? "No rate card yet"
-                            : primary.isPublished
-                              ? `Published · ${primary._count?.sections ?? 0} sections`
-                              : `Draft rates · ${primary._count?.sections ?? 0} sections`}
-                        </p>
-                      </div>
-                    </button>
+                          <TypeIcon
+                            type={listing.listingType}
+                            className="h-3.5 w-3.5"
+                          />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold">
+                            {listing.name}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                            {listing.listingType}
+                            {listing.location ? ` · ${listing.location}` : ""}
+                          </p>
+                          <p
+                            className={cn(
+                              "mt-1 text-[11px] font-medium",
+                              primary?.isPublished
+                                ? "text-emerald-600"
+                                : primary
+                                  ? "text-slate-400"
+                                  : "text-amber-600"
+                            )}
+                          >
+                            {!primary
+                              ? "No rate card yet"
+                              : primary.isPublished
+                                ? `Published · ${primary._count?.sections ?? 0} sections`
+                                : `Draft rates · ${primary._count?.sections ?? 0} sections`}
+                          </p>
+                        </div>
+                      </button>
+                      {primary ? (
+                        <button
+                          type="button"
+                          title="Edit station & rate card details"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            selectStation(listing.id);
+                            setEditInfoOpen(true);
+                          }}
+                          className={cn(
+                            "mr-1.5 mt-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white hover:text-slate-700",
+                            active || "opacity-70 group-hover:opacity-100"
+                          )}
+                        >
+                          <Edit className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
                   </li>
                 );
               })}
@@ -517,29 +543,47 @@ export default function SmartRateCardPage() {
                 <ul>
                   {orphanCards.map((card) => (
                     <li key={card.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedListingId(null);
-                          setSelectedRateCardId(card.id);
-                        }}
+                      <div
                         className={cn(
-                          "flex w-full items-start gap-2 rounded-xl px-3 py-2.5 text-left transition",
+                          "group flex items-start gap-1 rounded-xl transition",
                           selectedRateCardId === card.id && !selectedListingId
                             ? "bg-amber-50"
                             : "hover:bg-slate-50"
                         )}
                       >
-                        <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold">
-                            {card.title}
-                          </p>
-                          <p className="text-[11px] text-amber-700">
-                            Link to a station
-                          </p>
-                        </div>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditInfoOpen(false);
+                            setSelectedListingId(null);
+                            setSelectedRateCardId(card.id);
+                          }}
+                          className="flex min-w-0 flex-1 items-start gap-2 px-3 py-2.5 text-left"
+                        >
+                          <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold">
+                              {card.title}
+                            </p>
+                            <p className="text-[11px] text-amber-700">
+                              Link to a station
+                            </p>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          title="Edit rate card details"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedListingId(null);
+                            setSelectedRateCardId(card.id);
+                            setEditInfoOpen(true);
+                          }}
+                          className="mr-1.5 mt-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 opacity-0 transition hover:bg-white hover:text-slate-700 group-hover:opacity-100 focus-visible:opacity-100"
+                        >
+                          <Edit className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -590,6 +634,8 @@ export default function SmartRateCardPage() {
                     listings={mediaListings}
                     listingFirst
                     station={selectedListing}
+                    editInfoOpen={editInfoOpen}
+                    onEditInfoOpenChange={setEditInfoOpen}
                     onTogglePublish={() =>
                       handleTogglePublish(selectedRateCard)
                     }
@@ -655,6 +701,8 @@ export default function SmartRateCardPage() {
                 <SmartRateCardEditor
                   rateCardId={selectedRateCardId}
                   listings={mediaListings}
+                  editInfoOpen={editInfoOpen}
+                  onEditInfoOpenChange={setEditInfoOpen}
                   onUpdate={() => refreshAll()}
                 />
               </div>

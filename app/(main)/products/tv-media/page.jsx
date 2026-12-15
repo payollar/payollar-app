@@ -20,8 +20,15 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { BorderBeam } from "border-beam";
 import { getPublishedRateCards } from "@/actions/media-agency";
-import { getRateCardSchedulerSlots } from "@/actions/tv-media-airtime";
+import {
+  getRateCardAdFormats,
+  getRateCardSchedulerSlots,
+} from "@/actions/tv-media-airtime";
 import { TV_AD_TYPES } from "@/lib/ad-types";
+import {
+  customAdFormatLabelFromId,
+  isCustomAdFormatId,
+} from "@/lib/rate-card-ad-formats";
 import { getSlotRateForSec as getSlotRateForSecBase } from "@/lib/tv-airtime-slots";
 import { cn } from "@/lib/utils";
 import { ProductsChannelTopBar } from "@/components/products/products-channel-top-bar";
@@ -111,24 +118,6 @@ const AD_FORMAT_ICON_SRC = {
   billboard: "/icons/ad1.PNG",
 };
 
-/** Display order for TV campaign scheduler — all TV ad formats */
-const TV_AD_FORMAT_IDS = [
-  "tvc",
-  "lpm",
-  "jingle",
-  "sponsorship",
-  "announcement",
-  "interview",
-  "product-placement",
-  "documentary",
-  "billboard",
-];
-
-function getTvAdFormatsForGrid() {
-  const byId = Object.fromEntries(TV_AD_TYPES.map((t) => [t.id, t]));
-  return TV_AD_FORMAT_IDS.map((id) => byId[id]).filter(Boolean);
-}
-
 function getDaysBetweenInclusive(start, end) {
   if (!start || !end) return 0;
   const s = new Date(start);
@@ -160,13 +149,27 @@ function slotCampaignTotalGhs(rateGhs, dayCount) {
   return Math.round((rateGhs ?? 0) * Math.max(1, dayCount));
 }
 
-const SPOT_LENGTH_OPTIONS = [
+const SPOT_LENGTH_CATALOG = [
   { sec: 15, short: "15s", subtitle: "Teaser" },
   { sec: 30, short: "30s", subtitle: "Standard" },
   { sec: 45, short: "45s", subtitle: "Extended" },
   { sec: 60, short: "60s", subtitle: "Long-form" },
   { sec: 120, short: "2 min", subtitle: "Feature" },
+  { sec: 300, short: "5 min", subtitle: "Documentary" },
+  { sec: 600, short: "10 min", subtitle: "Documentary" },
+  { sec: 900, short: "15 min", subtitle: "Long-form" },
+  { sec: 1800, short: "30 min", subtitle: "Feature" },
 ];
+
+function formatSpotLengthOption(sec) {
+  const known = SPOT_LENGTH_CATALOG.find((o) => o.sec === sec);
+  if (known) return known;
+  if (sec >= 60 && sec % 60 === 0) {
+    const mins = sec / 60;
+    return { sec, short: `${mins} min`, subtitle: "From rate card" };
+  }
+  return { sec, short: `${sec}s`, subtitle: "From rate card" };
+}
 
 /** Traveling rainbow border from libraries.dev/beam — soft on light cards */
 function PlannerBorderBeam({ children, className, borderRadius = 14 }) {
@@ -243,6 +246,8 @@ export default function TVMediaPage() {
   const [airtimeSlots, setAirtimeSlots] = useState([]);
   const [airtimeSlotsLoading, setAirtimeSlotsLoading] = useState(false);
   const [airtimeSlotsError, setAirtimeSlotsError] = useState(null);
+  const [stationAdFormats, setStationAdFormats] = useState([]);
+  const [stationAdFormatsLoading, setStationAdFormatsLoading] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const [draftId, setDraftId] = useState(null);
   const draftHydratedRef = useRef(false);
@@ -369,7 +374,46 @@ export default function TVMediaPage() {
     });
   }, [selectedAirtimeSlotIds]);
 
-  const tvAdFormats = useMemo(() => getTvAdFormatsForGrid(), []);
+  const tvAdFormats = stationAdFormats;
+
+  const resolveAdFormatMeta = (formatId) => {
+    if (!formatId) return null;
+    const fromCard = stationAdFormats.find((t) => t.id === formatId);
+    if (fromCard) return fromCard;
+    const standard = TV_AD_TYPES.find((t) => t.id === formatId);
+    if (standard) return { ...standard, kind: "spot" };
+    if (isCustomAdFormatId(formatId)) {
+      const label = customAdFormatLabelFromId(formatId);
+      return { id: formatId, label, fullName: label, isCustom: true, kind: "spot" };
+    }
+    return { id: formatId, label: formatId, fullName: formatId, kind: "spot" };
+  };
+
+  const selectedFormatMeta = resolveAdFormatMeta(selectedAdFormatId);
+  const selectedFormatKind = selectedFormatMeta?.kind || "spot";
+  const isNonSpotFormat =
+    selectedFormatKind === "flat" || selectedFormatKind === "package";
+
+  /** Spot / length options present on the loaded rate-card slots */
+  const spotLengthOptions = useMemo(() => {
+    const secs = new Set();
+    for (const slot of airtimeSlots) {
+      for (const key of Object.keys(slot.ratesBySec || {})) {
+        const sec = Number(key);
+        if (Number.isFinite(sec) && sec > 0) secs.add(sec);
+      }
+    }
+    if (secs.size === 0) {
+      // Flat / package rows often only set rateGhs
+      if (airtimeSlots.some((s) => (s.rateGhs ?? 0) > 0)) {
+        return [{ sec: 30, short: "Rate", subtitle: "Fixed price" }];
+      }
+      return SPOT_LENGTH_CATALOG.filter((o) => o.sec <= 120);
+    }
+    return [...secs]
+      .sort((a, b) => a - b)
+      .map((sec) => formatSpotLengthOption(sec));
+  }, [airtimeSlots]);
 
   useEffect(() => {
     getPublishedRateCards("TV").then((result) => {
@@ -378,6 +422,37 @@ export default function TVMediaPage() {
       }
     });
   }, []);
+
+  useEffect(() => {
+    if (!selectedStationId) {
+      setStationAdFormats([]);
+      setStationAdFormatsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setStationAdFormatsLoading(true);
+    getRateCardAdFormats(selectedStationId)
+      .then((res) => {
+        if (cancelled) return;
+        const formats = res?.success ? res.formats || [] : [];
+        setStationAdFormats(formats);
+        setSelectedAdFormatId((prev) => {
+          if (formats.length === 0) return null;
+          if (prev && formats.some((f) => f.id === prev)) return prev;
+          if (formats.length === 1) return formats[0].id;
+          return null;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setStationAdFormats([]);
+      })
+      .finally(() => {
+        if (!cancelled) setStationAdFormatsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedStationId]);
 
   const stationOptions = useMemo(
     () => filterRateCardsForScheduler(rateCards, stationPref),
@@ -549,15 +624,24 @@ export default function TVMediaPage() {
 
   /** Sum of rate-card amounts per spot length across selected rows (15s/30s/… columns when set) */
   const rateSubtotalBySec = useMemo(() => {
-    const m = Object.fromEntries(SPOT_LENGTH_OPTIONS.map(({ sec }) => [sec, 0]));
+    const m = Object.fromEntries(spotLengthOptions.map(({ sec }) => [sec, 0]));
     for (const id of selectedAirtimeSlotIds) {
       const slot = airtimeSlots.find((s) => s.id === id);
-      for (const { sec } of SPOT_LENGTH_OPTIONS) {
+      for (const { sec } of spotLengthOptions) {
         m[sec] += getSlotRateForSec(slot, sec);
       }
     }
     return m;
-  }, [selectedAirtimeSlotIds, airtimeSlots, activeBroadcastDays]);
+  }, [selectedAirtimeSlotIds, airtimeSlots, activeBroadcastDays, spotLengthOptions]);
+
+  useEffect(() => {
+    if (spotLengthOptions.length === 1) {
+      const only = spotLengthOptions[0].sec;
+      setSelectedSpotLengthsSec((prev) =>
+        prev.length === 1 && prev[0] === only ? prev : [only]
+      );
+    }
+  }, [spotLengthOptions]);
 
   /** Per-slot lines: rate × days × frequency */
   const pricingLineItems = useMemo(
@@ -609,7 +693,7 @@ export default function TVMediaPage() {
   const canSaveDraft = Boolean(mediaCampaignName?.trim());
 
   const buildPlannerItem = () => {
-    const adFormat = tvAdFormats.find((t) => t.id === selectedAdFormatId);
+    const adFormat = resolveAdFormatMeta(selectedAdFormatId);
     const selectedSlots = selectedAirtimeSlotIds
       .map((id) => {
         const slot = airtimeSlots.find((s) => s.id === id);
@@ -861,47 +945,76 @@ export default function TVMediaPage() {
                     Ad format
                   </h3>
                   <p className="mb-4 text-sm text-muted-foreground sm:text-base">
-                    All formats: TVC, LPM, jingles, sponsorship, announcements, interviews, product placement, documentary, and billboards.
+                    {selectedStationId
+                      ? "Formats this station publishes on their rate card — including custom types."
+                      : "Pick a station to see the formats they sell."}
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
-                    {tvAdFormats.map((format) => {
-                      const iconSrc = AD_FORMAT_ICON_SRC[format.id];
-                      return (
-                        <button
-                          key={format.id}
-                          type="button"
-                          onClick={() => setSelectedAdFormatId(format.id)}
-                          className={cn(
-                            "text-left rounded-2xl border p-5 transition-all hover:border-primary/40 hover:shadow-sm",
-                            selectedAdFormatId === format.id
-                              ? "border-primary bg-primary/[0.04] ring-2 ring-primary/20 shadow-sm"
-                              : "border-slate-200 bg-white hover:bg-slate-50"
-                          )}
-                        >
-                          <div
+                  {!selectedStationId ? (
+                    <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 py-8 text-center text-sm text-slate-500">
+                      Select a station first.
+                    </p>
+                  ) : stationAdFormatsLoading ? (
+                    <div className="flex items-center gap-2 rounded-2xl border border-slate-100 bg-slate-50/80 px-4 py-8 text-sm text-slate-500">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Loading formats from rate card…
+                    </div>
+                  ) : tvAdFormats.length === 0 ? (
+                    <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 py-8 text-center text-sm text-slate-500">
+                      This station hasn’t published bookable ad formats yet.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+                      {tvAdFormats.map((format) => {
+                        const iconSrc = AD_FORMAT_ICON_SRC[format.id];
+                        return (
+                          <button
+                            key={format.id}
+                            type="button"
+                            onClick={() => setSelectedAdFormatId(format.id)}
                             className={cn(
-                              "mb-3 flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl transition-colors sm:h-16 sm:w-16",
+                              "text-left rounded-2xl border p-5 transition-all hover:border-primary/40 hover:shadow-sm",
                               selectedAdFormatId === format.id
-                                ? "bg-primary/10 ring-1 ring-primary/20"
-                                : "bg-slate-50"
+                                ? "border-primary bg-primary/[0.04] ring-2 ring-primary/20 shadow-sm"
+                                : "border-slate-200 bg-white hover:bg-slate-50"
                             )}
                           >
-                            {iconSrc ? (
-                              <img
-                                src={iconSrc}
-                                alt=""
-                                className="h-10 w-10 object-contain dark:opacity-95 sm:h-11 sm:w-11"
-                              />
-                            ) : (
-                              <Tv className="h-8 w-8 text-muted-foreground sm:h-9 sm:w-9" strokeWidth={1.75} />
-                            )}
-                          </div>
-                          <p className="text-base font-semibold text-foreground">{format.label}</p>
-                          <p className="mt-1.5 text-sm text-muted-foreground line-clamp-2">{format.fullName}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                            <div
+                              className={cn(
+                                "mb-3 flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl transition-colors sm:h-16 sm:w-16",
+                                selectedAdFormatId === format.id
+                                  ? "bg-primary/10 ring-1 ring-primary/20"
+                                  : "bg-slate-50"
+                              )}
+                            >
+                              {iconSrc ? (
+                                <img
+                                  src={iconSrc}
+                                  alt=""
+                                  className="h-10 w-10 object-contain dark:opacity-95 sm:h-11 sm:w-11"
+                                />
+                              ) : (
+                                <Tv className="h-8 w-8 text-muted-foreground sm:h-9 sm:w-9" strokeWidth={1.75} />
+                              )}
+                            </div>
+                            <p className="text-base font-semibold text-foreground">
+                              {format.label}
+                              {format.isCustom ||
+                              (format.kind && format.kind !== "spot") ? (
+                                <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#2563eb]">
+                                  {format.kind && format.kind !== "spot"
+                                    ? format.kind
+                                    : "Custom"}
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="mt-1.5 text-sm text-muted-foreground line-clamp-2">
+                              {format.fullName}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex justify-between pt-2">
@@ -974,16 +1087,24 @@ export default function TVMediaPage() {
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                   <div className="min-w-0">
                     <h3 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-                      Airtimes &amp; spots
+                      {isNonSpotFormat
+                        ? "Options & pricing"
+                        : selectedFormatKind === "length"
+                          ? "Length & airtimes"
+                          : "Airtimes & spots"}
                     </h3>
                     <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-500 sm:text-base">
-                      Pick a spot length, then stack the dayparts you want. Estimates follow this station&apos;s rate card.
+                      {isNonSpotFormat
+                        ? "Pick the priced option(s) from this station’s rate card. Flat and package products use a fixed rate."
+                        : selectedFormatKind === "length"
+                          ? "Choose a duration band from this station’s card, then the dayparts you want."
+                          : "Pick a spot length, then stack the dayparts you want. Estimates follow this station’s rate card."}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {selectedAdFormatId ? (
                       <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">
-                        {tvAdFormats.find((f) => f.id === selectedAdFormatId)?.label ?? selectedAdFormatId}
+                        {resolveAdFormatMeta(selectedAdFormatId)?.label ?? selectedAdFormatId}
                       </span>
                     ) : null}
                     {campaignStart && campaignDayCount > 0 ? (
@@ -1008,16 +1129,22 @@ export default function TVMediaPage() {
                           1
                         </span>
                         <h4 className="text-sm font-semibold text-slate-900 sm:text-base">
-                          Spot length
+                          {isNonSpotFormat
+                            ? "Price unit"
+                            : selectedFormatKind === "length"
+                              ? "Duration"
+                              : "Spot length"}
                         </h4>
                       </div>
                       <p className="mt-1.5 text-sm text-slate-500">
-                        Choose one duration. Airtime prices update to match.
+                        {isNonSpotFormat
+                          ? "This product uses a fixed rate from the card."
+                          : "Choose one duration. Prices update to match this station’s columns."}
                       </p>
                     </div>
                     {selectedSingleSpotSec != null ? (
                       <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
-                        {SPOT_LENGTH_OPTIONS.find((o) => o.sec === selectedSingleSpotSec)?.short} selected
+                        {spotLengthOptions.find((o) => o.sec === selectedSingleSpotSec)?.short} selected
                       </span>
                     ) : null}
                   </div>
@@ -1027,7 +1154,7 @@ export default function TVMediaPage() {
                     aria-label="Spot length"
                     className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
                   >
-                    {SPOT_LENGTH_OPTIONS.map(({ sec, short, subtitle }) => {
+                    {spotLengthOptions.map(({ sec, short, subtitle }) => {
                       const selected = selectedSpotLengthsSec.includes(sec);
                       const rateSum = rateSubtotalBySec[sec] ?? 0;
                       const campaignEst = Math.round(rateSum * pricingDayCount);
@@ -1266,7 +1393,7 @@ export default function TVMediaPage() {
                               {" "}
                               ·{" "}
                               <span className="font-semibold text-slate-900">
-                                {SPOT_LENGTH_OPTIONS.find((o) => o.sec === selectedSingleSpotSec)?.short}
+                                {spotLengthOptions.find((o) => o.sec === selectedSingleSpotSec)?.short}
                               </span>{" "}
                               spots
                             </>
@@ -1402,10 +1529,10 @@ export default function TVMediaPage() {
                     stationTitle={selectedRateCard?.title}
                     agencyName={selectedRateCard?.agency?.agencyName}
                     location={selectedRateCard?.location}
-                    adFormatLabel={tvAdFormats.find((t) => t.id === selectedAdFormatId)?.label}
+                    adFormatLabel={resolveAdFormatMeta(selectedAdFormatId)?.label}
                     spotLengthLabel={
                       selectedSingleSpotSec != null
-                        ? SPOT_LENGTH_OPTIONS.find((o) => o.sec === selectedSingleSpotSec)?.short ||
+                        ? spotLengthOptions.find((o) => o.sec === selectedSingleSpotSec)?.short ||
                           `${selectedSingleSpotSec}s`
                         : null
                     }
@@ -1493,7 +1620,7 @@ export default function TVMediaPage() {
                         <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
                           Slots
                           {selectedSingleSpotSec != null
-                            ? ` · ${SPOT_LENGTH_OPTIONS.find((o) => o.sec === selectedSingleSpotSec)?.short || `${selectedSingleSpotSec}s`}`
+                            ? ` · ${spotLengthOptions.find((o) => o.sec === selectedSingleSpotSec)?.short || `${selectedSingleSpotSec}s`}`
                             : ""}
                         </p>
                         {pricingLineItems.map((line) => {

@@ -38,6 +38,7 @@ import {
 import { signOut } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { SidebarProfileSetup } from "./sidebar-profile-setup";
+import { useFlexMenuEnabled } from "@/hooks/use-flex-menu";
 import { BorderBeam } from "border-beam";
 import { MetalFx } from "metal-fx";
 import { SidebarGroupMenu } from "@/components/sidebar-group-menu";
@@ -100,11 +101,12 @@ const menuItems = [
 export function ClientSidebar({ setup = null, flexEnabled = false }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
+  const flexOn = useFlexMenuEnabled(flexEnabled);
   const unreadMessages = useUnreadMessages();
   const unreadLabel = formatUnreadBadge(unreadMessages);
   const actionableOrders = useActionableOrders();
   const ordersLabel = formatOrdersBadge(actionableOrders);
-  const items = flexEnabled
+  const items = flexOn
     ? menuItems.flatMap((item) =>
         item.href === "/client/media"
           ? [item, { title: "Payments & Financing", icon: Landmark, href: "/client/financing" }]

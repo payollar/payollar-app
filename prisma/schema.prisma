@@ -1029,6 +1029,8 @@ model RateCardSection {
   rateCardId String
   rateCard   RateCard @relation(fields: [rateCardId], references: [id], onDelete: Cascade)
   title      String // Section heading (e.g., "TV Rates", "Radio Packages")
+  /// spot | flat | length | package — drives template columns + buyer copy
+  kind       String   @default("spot")
   sortOrder  Int      @default(0) // Order of sections
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt

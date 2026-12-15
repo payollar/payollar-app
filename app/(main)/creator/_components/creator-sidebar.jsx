@@ -51,6 +51,7 @@ import {
   formatOrdersBadge,
   useActionableOrders,
 } from "@/hooks/use-actionable-orders";
+import { useFlexMenuEnabled } from "@/hooks/use-flex-menu";
 
 const menuItems = [
   {
@@ -136,11 +137,12 @@ const menuItems = [
 export function CreatorSidebar({ flexEnabled = false }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
+  const flexOn = useFlexMenuEnabled(flexEnabled);
   const unreadMessages = useUnreadMessages();
   const unreadLabel = formatUnreadBadge(unreadMessages);
   const actionableOrders = useActionableOrders();
   const ordersLabel = formatOrdersBadge(actionableOrders);
-  const items = flexEnabled
+  const items = flexOn
     ? menuItems.flatMap((item) =>
         item.href === "/creator/bookings"
           ? [item, { title: "Payollar Flex", icon: Landmark, href: "/creator/flex" }]

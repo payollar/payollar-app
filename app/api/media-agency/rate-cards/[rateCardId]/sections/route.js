@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma";
 import { checkUser } from "@/lib/checkUser";
-import { getSmartRateCardTemplate } from "@/lib/rate-card-templates";
+import { normalizeSectionKind } from "@/lib/rate-card-section-kinds";
+import {
+  getAdTypeTemplateKeyForKind,
+  getSmartRateCardTemplate,
+} from "@/lib/rate-card-templates";
 
 /**
  * POST /api/media-agency/rate-cards/[rateCardId]/sections
@@ -35,18 +39,32 @@ export async function POST(request, { params }) {
     }
 
     const body = await request.json();
-    const { title, sortOrder, templateKey } = body;
+    const { title, sortOrder, templateKey, adTypeId, kind: kindRaw } = body;
+    const kind = normalizeSectionKind(kindRaw || "spot");
 
     if (!title) {
       return NextResponse.json({ error: "Title is required" }, { status: 400 });
     }
 
+    let resolvedTemplateKey = templateKey;
+    if (!resolvedTemplateKey && adTypeId) {
+      resolvedTemplateKey = getAdTypeTemplateKeyForKind(adTypeId, kind);
+    } else if (!resolvedTemplateKey && kind !== "spot") {
+      resolvedTemplateKey = getAdTypeTemplateKeyForKind("custom", kind);
+    }
+
     let template = null;
-    if (templateKey) {
-      template = getSmartRateCardTemplate(templateKey);
+    if (resolvedTemplateKey) {
+      template = getSmartRateCardTemplate(resolvedTemplateKey);
+      if (!template && kind !== "spot") {
+        // Fall back to custom kind template
+        template = getSmartRateCardTemplate(
+          getAdTypeTemplateKeyForKind("custom", kind)
+        );
+      }
       if (!template) {
         return NextResponse.json(
-          { error: `Unknown template: ${templateKey}` },
+          { error: `Unknown template: ${resolvedTemplateKey}` },
           { status: 400 }
         );
       }
@@ -66,6 +84,7 @@ export async function POST(request, { params }) {
       data: {
         rateCardId: rateCardId,
         title,
+        kind: template?.sectionKind || kind,
         sortOrder: finalSortOrder,
       },
     });

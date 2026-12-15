@@ -15,6 +15,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Plus,
   Trash2,
   GripVertical,
@@ -25,21 +33,24 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
-  MapPin,
-  Radio,
-  Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { SmartTableEditor } from "./smart-table-editor";
+import { RateCardAiImport } from "./rate-card-ai-import";
 import Link from "next/link";
 import {
   SMART_RATE_CARD_TEMPLATES,
-  getAdTypeTimeClassTemplateKey,
+  getAdTypeTemplateKeyForKind,
   TV_AD_TYPE_IDS,
   RADIO_AD_TYPE_IDS,
 } from "@/lib/rate-card-templates";
 import { getAdTypesForMediaType } from "@/lib/ad-types";
+import {
+  SECTION_KINDS,
+  normalizeSectionKind,
+  resolveSectionKind,
+} from "@/lib/rate-card-section-kinds";
 
 const COLUMN_DATA_TYPES = [
   { value: "TEXT", label: "Text" },
@@ -58,11 +69,26 @@ export function SmartRateCardEditor({
   station = null,
   onTogglePublish = null,
   onDelete = null,
+  editInfoOpen = false,
+  onEditInfoOpenChange = null,
 }) {
   const [rateCard, setRateCard] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [editingInfo, setEditingInfo] = useState(false);
+  const [internalEditInfoOpen, setInternalEditInfoOpen] = useState(false);
   const [savingInfo, setSavingInfo] = useState(false);
+
+  const editingInfo =
+    typeof onEditInfoOpenChange === "function"
+      ? Boolean(editInfoOpen)
+      : internalEditInfoOpen;
+
+  const setEditingInfo = (open) => {
+    if (typeof onEditInfoOpenChange === "function") {
+      onEditInfoOpenChange(open);
+    } else {
+      setInternalEditInfoOpen(open);
+    }
+  };
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [stationName, setStationName] = useState("");
@@ -77,6 +103,7 @@ export function SmartRateCardEditor({
   const [editingSectionTitle, setEditingSectionTitle] = useState("");
   const [linkingListing, setLinkingListing] = useState(false);
   const [customAdTypeName, setCustomAdTypeName] = useState("");
+  const [customSectionKind, setCustomSectionKind] = useState("flat");
   const [addingAdTypeKey, setAddingAdTypeKey] = useState(null);
 
   useEffect(() => {
@@ -129,6 +156,13 @@ export function SmartRateCardEditor({
     }
     setEditingInfo(false);
   };
+
+  useEffect(() => {
+    if (!editingInfo || !rateCard) return;
+    syncRateForm(rateCard);
+    syncStationForm(rateCard.listing || station);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync when dialog opens / card loads
+  }, [editingInfo, rateCardId, rateCard?.updatedAt || rateCard?.id]);
 
   const addStationDemographic = () => {
     const val = stationDemographicInput.trim();
@@ -250,6 +284,7 @@ export function SmartRateCardEditor({
     adTypeId,
     lockKey,
     successLabel,
+    kind = "spot",
   }) => {
     const sectionTitle = String(title || "").trim();
     if (!sectionTitle) {
@@ -268,6 +303,7 @@ export function SmartRateCardEditor({
       return false;
     }
 
+    const sectionKind = normalizeSectionKind(kind);
     setAddingAdTypeKey(lockKey || sectionTitle);
     try {
       const response = await fetch(
@@ -277,7 +313,12 @@ export function SmartRateCardEditor({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             title: sectionTitle,
-            templateKey: getAdTypeTimeClassTemplateKey(adTypeId || "custom"),
+            adTypeId: adTypeId || "custom",
+            kind: sectionKind,
+            templateKey: getAdTypeTemplateKeyForKind(
+              adTypeId || "custom",
+              sectionKind
+            ),
           }),
         }
       );
@@ -380,19 +421,9 @@ export function SmartRateCardEditor({
   }
 
   const linkedListing = rateCard.listing || station || null;
-  const mediaTypeLabel =
-    linkedListing?.listingType || rateCard.listingType || null;
   const unlinkedListings = listings.filter(
     (l) => !rateCard.listingId || l.id !== rateCard.listingId
   );
-  const displayLocation =
-    linkedListing?.location || rateCard.location || null;
-  const displayReach = linkedListing?.reach || rateCard.reach || null;
-  const displayDemographics = Array.isArray(linkedListing?.demographics)
-    ? linkedListing.demographics
-    : Array.isArray(rateCard.demographics)
-      ? rateCard.demographics
-      : [];
 
   return (
     <div className="space-y-4">
@@ -433,309 +464,264 @@ export function SmartRateCardEditor({
         </div>
       ) : null}
 
-      {/* Rate card header */}
-      <Card className="overflow-hidden border-slate-200/80 shadow-sm">
-        <CardHeader className="space-y-3 p-4 sm:p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[#eef2ff] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#0055ff]">
-                  Rate card
-                </span>
-                {mediaTypeLabel ? (
-                  <Badge
-                    variant="secondary"
-                    className="rounded-full border-0 bg-slate-100 text-slate-600"
-                  >
-                    {String(mediaTypeLabel).replaceAll("_", " ")}
-                  </Badge>
-                ) : null}
-                {rateCard.isPublished ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
-                    <Eye className="h-3 w-3" />
-                    Published
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                    <EyeOff className="h-3 w-3" />
-                    Draft
-                  </span>
-                )}
-                {!editingInfo ? (
-                  <button
-                    type="button"
-                    onClick={startEditingInfo}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    title="Edit rate card info"
-                  >
-                    <Edit className="h-3.5 w-3.5" />
-                  </button>
-                ) : null}
-              </div>
-
-              {!editingInfo ? (
+      {/* Compact actions — station/title details live in the left panel + edit popup */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {rateCard.isPublished ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+              <Eye className="h-3 w-3" />
+              Published
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              <EyeOff className="h-3 w-3" />
+              Draft
+            </span>
+          )}
+          <span className="truncate text-sm font-medium text-slate-600">
+            {rateCard.title}
+          </span>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {onTogglePublish ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-full border-slate-200"
+              onClick={onTogglePublish}
+            >
+              {rateCard.isPublished ? (
                 <>
-                  <h2 className="mt-1.5 truncate text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">
-                    {rateCard.title}
-                  </h2>
-                  <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
-                    {linkedListing?.name ? (
-                      <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-                        <Radio className="h-3.5 w-3.5 text-[#0055ff]" />
-                        {linkedListing.name}
-                      </span>
-                    ) : null}
-                    {displayLocation ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5" />
-                        {displayLocation}
-                      </span>
-                    ) : null}
-                    {displayReach ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <Users className="h-3.5 w-3.5" />
-                        {displayReach}
-                      </span>
-                    ) : null}
-                    {mediaTypeLabel ? (
-                      <span className="text-slate-400">
-                        {String(mediaTypeLabel).replaceAll("_", " ")}
-                      </span>
-                    ) : null}
-                  </p>
-                  {rateCard.description ? (
-                    <p className="mt-2 text-sm leading-relaxed text-slate-500">
-                      {rateCard.description}
-                    </p>
-                  ) : null}
-                  {displayDemographics.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {displayDemographics.map((demo, i) => (
+                  <EyeOff className="mr-1.5 h-3.5 w-3.5" />
+                  Unpublish
+                </>
+              ) : (
+                <>
+                  <Eye className="mr-1.5 h-3.5 w-3.5" />
+                  Publish
+                </>
+              )}
+            </Button>
+          ) : null}
+          {typeof onEditInfoOpenChange !== "function" ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-full border-slate-200"
+              onClick={startEditingInfo}
+            >
+              <Edit className="mr-1.5 h-3.5 w-3.5" />
+              Edit details
+            </Button>
+          ) : null}
+          <Button
+            variant="outline"
+            size="sm"
+            asChild
+            className="h-8 gap-1.5 rounded-full border-slate-200"
+          >
+            <Link
+              href={`/rate-cards/${rateCardId}?preview=1`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Preview
+              <ExternalLink className="h-3 w-3" />
+            </Link>
+          </Button>
+          {onDelete ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-full text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+              onClick={onDelete}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      <Dialog
+        open={editingInfo}
+        onOpenChange={(open) => {
+          if (!open) cancelEditingInfo();
+          else startEditingInfo();
+        }}
+      >
+        <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto border-slate-200 bg-white p-0 text-slate-950 shadow-2xl shadow-slate-900/10 sm:max-w-lg [&>button]:right-4 [&>button]:top-4 [&>button]:rounded-full [&>button]:text-slate-500 [&>button]:hover:bg-slate-100 [&>button]:hover:text-slate-900">
+          <DialogHeader className="space-y-3 border-b border-slate-100 px-6 pb-5 pt-6 text-left">
+            <DialogTitle className="text-xl font-semibold tracking-tight text-slate-950">
+              Edit details
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-relaxed text-slate-500">
+              Update the rate card title and station listing info.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 px-6 py-5">
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-[#f7f8fc] p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Rate card
+              </p>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-slate-600">
+                  Title
+                </Label>
+                <Input
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  className="h-10 rounded-xl border-slate-200 bg-white"
+                  autoFocus
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-slate-600">
+                  Pricing note{" "}
+                  <span className="font-normal text-slate-400">(optional)</span>
+                </Label>
+                <Textarea
+                  value={newDescription}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                  placeholder="e.g. Valid for Q1 2026"
+                  rows={2}
+                  className="min-h-[52px] resize-none rounded-xl border-slate-200 bg-white"
+                />
+              </div>
+            </div>
+
+            {linkedListing ? (
+              <div className="space-y-3 rounded-xl border border-[#0055ff]/15 bg-[#f5f8ff] p-3.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0055ff]">
+                  Station
+                </p>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-slate-600">
+                    Station name
+                  </Label>
+                  <Input
+                    value={stationName}
+                    onChange={(e) => setStationName(e.target.value)}
+                    className="h-10 rounded-xl border-slate-200 bg-white"
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium text-slate-600">
+                      Location
+                    </Label>
+                    <Input
+                      value={stationLocation}
+                      onChange={(e) => setStationLocation(e.target.value)}
+                      placeholder="e.g. Accra"
+                      className="h-10 rounded-xl border-slate-200 bg-white"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium text-slate-600">
+                      Reach
+                    </Label>
+                    <Input
+                      value={stationReach}
+                      onChange={(e) => setStationReach(e.target.value)}
+                      placeholder="e.g. 2M+ viewers"
+                      className="h-10 rounded-xl border-slate-200 bg-white"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-slate-600">
+                    Demographics
+                  </Label>
+                  <div className="flex gap-2">
+                    <Input
+                      value={stationDemographicInput}
+                      onChange={(e) =>
+                        setStationDemographicInput(e.target.value)
+                      }
+                      placeholder="e.g. Adults 25-54"
+                      className="h-10 rounded-xl border-slate-200 bg-white"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addStationDemographic();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 rounded-xl border-slate-200 bg-white"
+                      onClick={addStationDemographic}
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  {stationDemographics.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {stationDemographics.map((demo, index) => (
                         <Badge
-                          key={i}
-                          variant="outline"
-                          className="rounded-full text-[10px]"
+                          key={index}
+                          variant="secondary"
+                          className="flex items-center gap-1 rounded-full"
                         >
                           {demo}
+                          <button
+                            type="button"
+                            onClick={() => removeStationDemographic(index)}
+                            className="hover:text-destructive"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
                         </Badge>
                       ))}
                     </div>
                   ) : null}
-                </>
-              ) : null}
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {editingInfo ? (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-8 rounded-full bg-[#0055ff] px-3 text-white hover:bg-[#0046d4]"
-                    onClick={handleSaveInfo}
-                    disabled={savingInfo}
-                  >
-                    {savingInfo ? (
-                      <Save className="mr-1.5 h-3.5 w-3.5 animate-pulse" />
-                    ) : (
-                      <Check className="mr-1.5 h-3.5 w-3.5" />
-                    )}
-                    Save
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 rounded-full border-slate-200"
-                    onClick={cancelEditingInfo}
-                    disabled={savingInfo}
-                  >
-                    Cancel
-                  </Button>
-                </>
-              ) : (
-                <>
-                  {onTogglePublish ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 rounded-full border-slate-200"
-                      onClick={onTogglePublish}
-                    >
-                      {rateCard.isPublished ? (
-                        <>
-                          <EyeOff className="mr-1.5 h-3.5 w-3.5" />
-                          Unpublish
-                        </>
-                      ) : (
-                        <>
-                          <Eye className="mr-1.5 h-3.5 w-3.5" />
-                          Publish
-                        </>
-                      )}
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    asChild
-                    className="h-8 gap-1.5 rounded-full border-slate-200"
-                  >
-                    <Link
-                      href={`/rate-cards/${rateCardId}?preview=1`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      Preview
-                      <ExternalLink className="h-3 w-3" />
-                    </Link>
-                  </Button>
-                  {onDelete ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 rounded-full text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                      onClick={onDelete}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  ) : null}
-                </>
-              )}
-            </div>
-          </div>
-
-          {editingInfo ? (
-            <div className="space-y-4">
-              <div className="space-y-3 rounded-xl border border-slate-200 bg-[#f7f8fc] p-3.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Rate card
-                </p>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-slate-600">
-                    Title
-                  </Label>
-                  <Input
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    className="h-10 rounded-xl border-slate-200 bg-white"
-                    autoFocus
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-slate-600">
-                    Pricing note{" "}
-                    <span className="font-normal text-slate-400">(optional)</span>
-                  </Label>
-                  <Textarea
-                    value={newDescription}
-                    onChange={(e) => setNewDescription(e.target.value)}
-                    placeholder="e.g. Valid for Q1 2026"
-                    rows={2}
-                    className="min-h-[52px] resize-none rounded-xl border-slate-200 bg-white"
-                  />
                 </div>
               </div>
+            ) : null}
+          </div>
 
-              {linkedListing ? (
-                <div className="space-y-3 rounded-xl border border-[#0055ff]/15 bg-[#f5f8ff] p-3.5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0055ff]">
-                    Station
-                  </p>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-medium text-slate-600">
-                      Station name
-                    </Label>
-                    <Input
-                      value={stationName}
-                      onChange={(e) => setStationName(e.target.value)}
-                      className="h-10 rounded-xl border-slate-200 bg-white"
-                    />
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-medium text-slate-600">
-                        Location
-                      </Label>
-                      <Input
-                        value={stationLocation}
-                        onChange={(e) => setStationLocation(e.target.value)}
-                        placeholder="e.g. Accra"
-                        className="h-10 rounded-xl border-slate-200 bg-white"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-medium text-slate-600">
-                        Reach
-                      </Label>
-                      <Input
-                        value={stationReach}
-                        onChange={(e) => setStationReach(e.target.value)}
-                        placeholder="e.g. 2M+ viewers"
-                        className="h-10 rounded-xl border-slate-200 bg-white"
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-medium text-slate-600">
-                      Demographics
-                    </Label>
-                    <div className="flex gap-2">
-                      <Input
-                        value={stationDemographicInput}
-                        onChange={(e) =>
-                          setStationDemographicInput(e.target.value)
-                        }
-                        placeholder="e.g. Adults 25-54"
-                        className="h-10 rounded-xl border-slate-200 bg-white"
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            addStationDemographic();
-                          }
-                        }}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-10 rounded-xl border-slate-200 bg-white"
-                        onClick={addStationDemographic}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </Button>
-                    </div>
-                    {stationDemographics.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {stationDemographics.map((demo, index) => (
-                          <Badge
-                            key={index}
-                            variant="secondary"
-                            className="flex items-center gap-1 rounded-full"
-                          >
-                            {demo}
-                            <button
-                              type="button"
-                              onClick={() => removeStationDemographic(index)}
-                              className="hover:text-destructive"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </CardHeader>
-      </Card>
+          <DialogFooter className="gap-2 border-t border-slate-100 bg-[#fafbfd] px-6 py-4 sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 rounded-full border-slate-200"
+              onClick={cancelEditingInfo}
+              disabled={savingInfo}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="h-9 rounded-full bg-[#0055ff] text-white hover:bg-[#0046d4]"
+              onClick={handleSaveInfo}
+              disabled={savingInfo}
+            >
+              {savingInfo ? (
+                <Save className="mr-1.5 h-3.5 w-3.5 animate-pulse" />
+              ) : (
+                <Check className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {/* Add Ad Type Section — one rates sheet per ad type */}
+      <RateCardAiImport
+        rateCardId={rateCardId}
+        onApplied={() => {
+          fetchRateCard();
+          if (onUpdate) onUpdate();
+        }}
+      />
+
+      {/* Add formats — spots vs other products */}
       {(() => {
         const listingType = rateCard.listingType || "TV";
         const adTypeIds =
@@ -750,10 +736,10 @@ export function SmartRateCardEditor({
         );
         const addedCount = rateCard.sections?.length || 0;
         const availableCount = adTypeIds.filter((id) => {
-          const label =
-            adTypes.find((a) => a.id === id)?.label || id;
+          const label = adTypes.find((a) => a.id === id)?.label || id;
           return !existingSectionTitles.has(String(label).toLowerCase());
         }).length;
+        const otherKindIds = ["flat", "length", "package"];
 
         return (
           <Card className="overflow-hidden border-slate-200/90 shadow-sm">
@@ -761,12 +747,12 @@ export function SmartRateCardEditor({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <CardTitle className="text-lg tracking-tight">
-                    Ad Type Sections
+                    Formats on this rate card
                   </CardTitle>
                   <p className="max-w-2xl text-sm leading-relaxed text-slate-500">
-                    Add one rates table per format you sell. Each starts with a
-                    Prime example — rename segments or add rows, then enter
-                    Mon–Fri / Sat–Sun rates by spot length (60 / 45 / 30 / 15s).
+                    Each station publishes its own menu. Add spot formats for
+                    15–60s flights, then other products (flat rates, docs,
+                    packages) only if you sell them.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -781,16 +767,19 @@ export function SmartRateCardEditor({
                       variant="outline"
                       className="rounded-full border-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-500"
                     >
-                      {availableCount} ready to add
+                      {availableCount} spot formats ready
                     </Badge>
                   ) : null}
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="space-y-5 pt-5">
+            <CardContent className="space-y-6 pt-5">
               <div>
-                <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Standard formats
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  Spot formats
+                </p>
+                <p className="mb-2.5 text-xs text-slate-500">
+                  Daypart × Mon–Fri / Sat–Sun × 60 / 45 / 30 / 15s.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {adTypeIds.map((adTypeId) => {
@@ -812,6 +801,7 @@ export function SmartRateCardEditor({
                             adTypeId,
                             lockKey: adTypeId,
                             successLabel: label,
+                            kind: "spot",
                           })
                         }
                         className={[
@@ -820,9 +810,7 @@ export function SmartRateCardEditor({
                             ? "cursor-default border-emerald-200 bg-emerald-50 text-emerald-700"
                             : "border-slate-200 bg-white text-slate-700 shadow-sm hover:border-[#0055ff]/40 hover:bg-[#0055ff]/5 hover:text-[#0055ff]",
                           busy ? "opacity-70" : "",
-                          !alreadyExists && addingAdTypeKey
-                            ? "opacity-50"
-                            : "",
+                          !alreadyExists && addingAdTypeKey ? "opacity-50" : "",
                         ].join(" ")}
                       >
                         {alreadyExists ? (
@@ -838,22 +826,45 @@ export function SmartRateCardEditor({
               </div>
 
               <div className="rounded-2xl border border-dashed border-slate-200 bg-[#f7f8fc] p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-sm font-semibold text-slate-800">
-                      Custom ad type
-                    </p>
-                    <p className="text-xs leading-relaxed text-slate-500">
-                      For formats that aren’t listed — e.g. Brand Day,
-                      Roadblock, or a station-specific package.
-                    </p>
-                  </div>
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-sm font-semibold text-slate-800">
+                    Other products
+                  </p>
+                  <p className="text-xs leading-relaxed text-slate-500">
+                    Crawlers, squeeze backs, funeral announcements, news
+                    coverage, documentaries, monthly packages — pick a product
+                    type so columns match the paper.
+                  </p>
                 </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {otherKindIds.map((kindId) => {
+                    const meta = SECTION_KINDS[kindId];
+                    const selected = customSectionKind === kindId;
+                    return (
+                      <button
+                        key={kindId}
+                        type="button"
+                        onClick={() => setCustomSectionKind(kindId)}
+                        className={[
+                          "rounded-full border px-3 py-1.5 text-left text-xs font-medium transition",
+                          selected
+                            ? "border-[#0055ff] bg-[#0055ff]/10 text-[#0055ff]"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300",
+                        ].join(" ")}
+                      >
+                        {meta.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[11px] text-slate-500">
+                  {SECTION_KINDS[customSectionKind]?.description}
+                </p>
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
                   <Input
                     value={customAdTypeName}
                     onChange={(e) => setCustomAdTypeName(e.target.value)}
-                    placeholder="Name your ad type…"
+                    placeholder="e.g. Crawlers, Documentary – Commercial, Funeral…"
                     className="h-10 flex-1 rounded-xl border-slate-200 bg-white"
                     disabled={Boolean(addingAdTypeKey)}
                     onKeyDown={async (e) => {
@@ -862,8 +873,9 @@ export function SmartRateCardEditor({
                       const ok = await addAdTypeSection({
                         title: customAdTypeName,
                         adTypeId: "custom",
-                        lockKey: "custom",
+                        lockKey: `custom-${customSectionKind}`,
                         successLabel: customAdTypeName.trim(),
+                        kind: customSectionKind,
                       });
                       if (ok) setCustomAdTypeName("");
                     }}
@@ -878,18 +890,19 @@ export function SmartRateCardEditor({
                       const ok = await addAdTypeSection({
                         title: customAdTypeName,
                         adTypeId: "custom",
-                        lockKey: "custom",
+                        lockKey: `custom-${customSectionKind}`,
                         successLabel: customAdTypeName.trim(),
+                        kind: customSectionKind,
                       });
                       if (ok) setCustomAdTypeName("");
                     }}
                   >
-                    {addingAdTypeKey === "custom" ? (
+                    {addingAdTypeKey?.startsWith("custom") ? (
                       "Adding…"
                     ) : (
                       <>
                         <Plus className="mr-1.5 h-4 w-4" />
-                        Add custom
+                        Add product
                       </>
                     )}
                   </Button>
@@ -995,6 +1008,13 @@ export function SmartRateCardEditor({
                   }}
                 >
                   {section.title || "Untitled Section"}
+                  <Badge
+                    variant="outline"
+                    className="rounded-full text-[10px] font-semibold uppercase tracking-wide"
+                  >
+                    {SECTION_KINDS[resolveSectionKind(section)]?.shortLabel ||
+                      "Spot"}
+                  </Badge>
                   <Edit className="h-4 w-4 opacity-50 shrink-0" />
                 </CardTitle>
               )}
@@ -1014,6 +1034,7 @@ export function SmartRateCardEditor({
               <SmartTableEditor
                 key={table.id}
                 table={table}
+                sectionKind={resolveSectionKind(section)}
                 onUpdate={fetchRateCard}
               />
             ))}
@@ -1023,8 +1044,9 @@ export function SmartRateCardEditor({
                   No rates table yet
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Adds Mon–Fri and Sat–Sun rows for Prime as a starter — add
-                  more segments as needed, with 60 / 45 / 30 / 15s rate columns.
+                  {resolveSectionKind(section) === "spot"
+                    ? "Adds Mon–Fri and Sat–Sun rows for Prime as a starter — add more segments as needed, with 60 / 45 / 30 / 15s rate columns."
+                    : SECTION_KINDS[resolveSectionKind(section)]?.description}
                 </p>
                 <Button
                   className="mt-3 h-9 rounded-full bg-[#0055ff] px-4 text-white hover:bg-[#0046d4]"
@@ -1047,6 +1069,7 @@ export function SmartRateCardEditor({
                       TV_AD_TYPE_IDS.find((id) => id === titleSlug) ||
                       RADIO_AD_TYPE_IDS.find((id) => id === titleSlug) ||
                       "custom";
+                    const kind = resolveSectionKind(section);
                     try {
                       const response = await fetch(
                         `/api/media-agency/rate-cards/${rateCardId}/sections/${section.id}/tables`,
@@ -1054,9 +1077,11 @@ export function SmartRateCardEditor({
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({
-                            title: "Rates",
-                            templateKey:
-                              getAdTypeTimeClassTemplateKey(adTypeId),
+                            title: kind === "package" ? "Packages" : "Rates",
+                            templateKey: getAdTypeTemplateKeyForKind(
+                              adTypeId,
+                              kind
+                            ),
                           }),
                         }
                       );

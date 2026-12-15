@@ -5,6 +5,7 @@ import { ClientSidebar } from "../client/_components/client-sidebar";
 import { getClientSetupChecklist } from "@/lib/client-setup";
 import { CreatorSidebar } from "../creator/_components/creator-sidebar";
 import { MediaAgencySidebar } from "../media-agency/_components/media-agency-sidebar";
+import { isFlexPaymentsEnabled } from "@/lib/flex/config";
 
 export const metadata = {
   title: "Messages - Payollar",
@@ -17,11 +18,11 @@ export default async function MessagesLayout({ children }) {
 
   const sidebar =
     user.role === "CLIENT" ? (
-      <ClientSidebar setup={getClientSetupChecklist(user)} />
+      <ClientSidebar setup={getClientSetupChecklist(user)} flexEnabled={isFlexPaymentsEnabled()} />
     ) : user.role === "MEDIA_AGENCY" ? (
-      <MediaAgencySidebar />
+      <MediaAgencySidebar flexEnabled={isFlexPaymentsEnabled()} />
     ) : (
-      <CreatorSidebar />
+      <CreatorSidebar flexEnabled={isFlexPaymentsEnabled()} />
     );
   const panelAttr =
     user.role === "CLIENT"

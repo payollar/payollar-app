@@ -1,9 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Calendar, CalendarRange, Flag, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 function cedis(value) {
@@ -27,61 +34,19 @@ function appliedPercent(quote) {
   return Math.round((deposit * 100) / agreed);
 }
 
-function PlanSummary({ quote }) {
-  const schedule = quote.flex.schedule || [];
-  const first = schedule[0];
-  const applied = appliedPercent(quote);
-  const singlePayment = schedule.length <= 1;
-  const feeGhs = first
-    ? Math.max(0, ((first.chargePesewas || 0) - (first.principalPesewas || 0)) / 100)
-    : 0;
+const FREQUENCIES = [
+  { value: "WEEKLY", label: "Weekly", icon: Calendar },
+  { value: "BIWEEKLY", label: "Biweekly", icon: CalendarRange },
+  { value: "MONTHLY", label: "Monthly", icon: Calendar },
+  { value: "MILESTONE", label: "Milestone", icon: Flag, disabled: true },
+];
 
-  return (
-    <div className="space-y-2">
-      {quote.flex.depositAdjusted && applied != null ? (
-        <p className="rounded-xl bg-white px-3 py-2 text-xs leading-5 text-slate-600">
-          {`The lowest deposit for this campaign is ${applied}%.`}
-        </p>
-      ) : null}
+const DEPOSIT_MARKS = [20, 40, 60, 80, 100];
+const DURATION_OPTIONS = [1, 2, 4, 8, 12, 16];
 
-      {singlePayment && first ? (
-        <div className="rounded-xl bg-white px-3 py-3">
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <p className="text-xs text-slate-500">You pay now</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-slate-950">{cedis(first.chargeGhs)}</p>
-            </div>
-            <p className="text-right text-xs text-slate-500">{dateLabel(first.dueOn)}</p>
-          </div>
-          <dl className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-xs">
-            <div className="flex justify-between gap-3">
-              <dt className="text-slate-500">Toward the campaign</dt>
-              <dd className="tabular-nums text-slate-900">{cedis(first.principalGhs)}</dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-slate-500">Fees</dt>
-              <dd className="tabular-nums text-slate-900">{cedis(feeGhs)}</dd>
-            </div>
-          </dl>
-        </div>
-      ) : (
-        <ul className="divide-y divide-slate-100 rounded-xl bg-white">
-          {schedule.map((line, index) => (
-            <li key={line.sequence} className="px-3 py-2.5">
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="font-medium text-slate-900">{index === 0 ? "Deposit now" : line.label}</span>
-                <span className="font-medium tabular-nums text-slate-950">{cedis(line.chargeGhs)}</span>
-              </div>
-              <div className="mt-0.5 flex justify-between gap-3 text-[11px] text-slate-500">
-                <span>{dateLabel(line.dueOn)}</span>
-                <span className="tabular-nums">{cedis(line.principalGhs)} toward the campaign</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+function lineShare(line, agreedPesewas) {
+  if (!agreedPesewas) return 0;
+  return Math.round((line.principalPesewas * 100) / agreedPesewas);
 }
 
 function quotePayload(bookings, { frequency, depositPercent, durationWeeks }) {
@@ -120,6 +85,7 @@ export function FlexPaymentOptions({
 }) {
   const [enabled, setEnabled] = useState(false);
   const [method, setMethod] = useState("FULL");
+  const [planOpen, setPlanOpen] = useState(false);
   const [frequency, setFrequency] = useState("WEEKLY");
   const [depositPercent, setDepositPercent] = useState(40);
   const [durationWeeks, setDurationWeeks] = useState(4);
@@ -161,7 +127,7 @@ export function FlexPaymentOptions({
   }, [bookingKey, frequency, depositPercent, durationWeeks]);
 
   useEffect(() => {
-    if (!enabled || method !== "FLEX" || disabled || bookings.length === 0) return undefined;
+    if (!enabled || !planOpen || disabled || bookings.length === 0) return undefined;
     const handle = setTimeout(async () => {
       setQuoting(true);
       setQuoteError("");
@@ -191,7 +157,7 @@ export function FlexPaymentOptions({
       }
     }, 350);
     return () => clearTimeout(handle);
-  }, [enabled, method, frequency, depositPercent, durationWeeks, disabled, bookingKey]);
+  }, [enabled, planOpen, frequency, depositPercent, durationWeeks, disabled, bookingKey]);
 
   const payDeposit = async () => {
     if (!accepted) {
@@ -213,13 +179,14 @@ export function FlexPaymentOptions({
         toast.error("Sign in as a client to continue");
         return;
       }
-      if (!response.ok || !data.authorizationUrl) {
-        toast.error(data.error || "Could not start the deposit");
+      if (!response.ok || !data.planId) {
+        toast.error(data.error || "Could not send this plan");
         return;
       }
-      window.location.href = data.authorizationUrl;
+      toast.success("Sent to the station. You can pay after they accept it.");
+      window.location.href = `/client/financing/${data.planId}`;
     } catch {
-      toast.error("Could not start the deposit");
+      toast.error("Could not send this plan");
       setPaying(false);
     }
   };
@@ -244,22 +211,32 @@ export function FlexPaymentOptions({
       <div className="grid grid-cols-2 items-stretch gap-2">
         {[
           ["FULL", "Pay in full", "One payment"],
-          ["FLEX", "Payollar Flex", "Deposit first"],
+          ["FLEX", "Payollar Flex", "Installment"],
         ].map(([value, label, detail]) => (
           <button
             key={value}
             type="button"
-            onClick={() => setMethod(value)}
+            onClick={() => {
+              setMethod(value);
+              setPlanOpen(value === "FLEX");
+            }}
             className={cn(
-              "flex min-h-[4.25rem] flex-col justify-center rounded-2xl border px-3 py-2.5 text-left",
-              method === value
-                ? "border-slate-950 bg-slate-950 text-white"
-                : "border-slate-200 bg-white text-slate-700"
+              "flex min-h-[4.25rem] items-center gap-3 rounded-2xl border bg-white px-3 py-2.5 text-left text-slate-700",
+              method === value ? "border-slate-950" : "border-slate-200"
             )}
           >
-            <span className="block text-sm font-semibold leading-5">{label}</span>
-            <span className={cn("mt-0.5 block text-xs leading-4", method === value ? "text-slate-300" : "text-slate-500")}>
-              {detail}
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold leading-5 text-slate-950">{label}</span>
+              <span className="mt-0.5 block text-xs leading-4 text-slate-500">{detail}</span>
+            </span>
+            <span
+              aria-hidden
+              className={cn(
+                "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+                method === value ? "border-slate-950" : "border-slate-300"
+              )}
+            >
+              {method === value ? <span className="h-2 w-2 rounded-full bg-slate-950" /> : null}
             </span>
           </button>
         ))}
@@ -276,107 +253,236 @@ export function FlexPaymentOptions({
           payLabel
         )}
         </Button>
-      ) : (
-        <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
-          <label className="block text-xs font-medium text-slate-500">
-            Frequency
-            <select
-              value={frequency}
-              onChange={(event) => {
-              setFrequency(event.target.value);
+      ) : null}
+
+      <Dialog open={planOpen} onOpenChange={setPlanOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto border-slate-200 bg-white text-slate-950 sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle className="text-slate-950">Build your payment plan</DialogTitle>
+            <DialogDescription className="text-slate-500">
+              Set the deposit and schedule. The station accepts it before you pay.
+            </DialogDescription>
+          </DialogHeader>
+          <FlexPlanBuilder
+            frequency={frequency}
+            setFrequency={(value) => {
+              setFrequency(value);
               setAccepted(false);
             }}
-              className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900"
-            >
-              <option value="WEEKLY">Weekly</option>
-              <option value="BIWEEKLY">Every two weeks</option>
-              <option value="MONTHLY">Monthly</option>
-            </select>
-          </label>
-          <label className="block text-xs font-medium text-slate-500">
-            Deposit {depositPercent}%
-            <input
-              type="range"
-              min={20}
-              max={100}
-              step={5}
-              value={depositPercent}
-              onChange={(event) => {
-                setDepositPercent(Number(event.target.value));
-                setAccepted(false);
-              }}
-              className="mt-2 w-full accent-slate-950"
-            />
-          </label>
-          {hasDates ? null : (
-            <label className="block text-xs font-medium text-slate-500">
-              Campaign length (weeks)
-              <input
-                type="number"
-                min={1}
-                max={26}
-                value={durationWeeks}
-                onChange={(event) => setDurationWeeks(Number(event.target.value))}
-                className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900"
-              />
-            </label>
-          )}
+            depositPercent={depositPercent}
+            setDepositPercent={(value) => {
+              setDepositPercent(value);
+              setAccepted(false);
+            }}
+            durationWeeks={durationWeeks}
+            setDurationWeeks={(value) => {
+              setDurationWeeks(value);
+              setAccepted(false);
+            }}
+            hasDates={hasDates}
+            quote={quote}
+            quoteError={quoteError}
+            quoting={quoting}
+            accepted={accepted}
+            setAccepted={setAccepted}
+            paying={paying}
+            disabled={disabled}
+            onPay={payDeposit}
+          />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
 
-          {quoteError ? <p className="text-xs text-slate-600">{quoteError}</p> : null}
-          {quoting ? (
-            <p className="flex items-center gap-2 text-xs text-slate-500">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Calculating the schedule
-            </p>
-          ) : null}
+function FlexPlanBuilder({
+  frequency,
+  setFrequency,
+  depositPercent,
+  setDepositPercent,
+  durationWeeks,
+  setDurationWeeks,
+  hasDates,
+  quote,
+  quoteError,
+  quoting,
+  accepted,
+  setAccepted,
+  paying,
+  disabled,
+  onPay,
+}) {
+  const applied = appliedPercent(quote);
+  const agreed = quote?.flex?.agreedPesewas || 0;
+  const schedule = quote?.flex?.schedule || [];
 
-          {quote?.flex?.eligible ? (
-            <PlanSummary quote={quote} />
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="space-y-6 rounded-2xl border border-slate-200 bg-white p-4">
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium text-slate-950">Initial deposit</span>
+            <span className="rounded-full bg-[#eef2ff] px-2.5 py-1 text-sm font-semibold tabular-nums text-[#0055ff]">
+              {depositPercent}%
+            </span>
+          </div>
+          <input
+            type="range"
+            min={20}
+            max={100}
+            step={5}
+            value={depositPercent}
+            onChange={(event) => setDepositPercent(Number(event.target.value))}
+            className="mt-4 w-full accent-[#0055ff]"
+            aria-label="Initial deposit"
+          />
+          <div className="mt-1 flex justify-between text-[11px] text-slate-400">
+            {DEPOSIT_MARKS.map((mark) => (
+              <span key={mark} className={mark === depositPercent ? "font-semibold text-[#0055ff]" : ""}>
+                {mark}%
+              </span>
+            ))}
+          </div>
+          {quote?.flex?.depositAdjusted && applied != null ? (
+            <p className="mt-2 text-xs text-slate-500">The lowest deposit for this campaign is {applied}%.</p>
           ) : null}
-
-          {quote && !quote.flex?.eligible ? (
-            <p className="text-xs text-slate-600">
-              These bookings need to be paid in full. A station has to accept Payollar Flex before a plan can start.
-            </p>
-          ) : null}
-
-          {quote?.fullPay?.length ? (
-            <p className="text-xs text-slate-600">
-              {quote.fullPay.length} booking{quote.fullPay.length === 1 ? "" : "s"} still need full payment and are not included in this deposit.
-            </p>
-          ) : null}
-
-          <label className="flex items-start gap-2 text-xs leading-5 text-slate-600">
-            <input
-              type="checkbox"
-              checked={accepted}
-              onChange={(event) => setAccepted(event.target.checked)}
-              className="mt-0.5 accent-slate-950"
-            />
-            {quote?.flex?.schedule?.length > 1
-              ? "I accept this schedule. Each later payment is collected before the activity it covers."
-              : "I accept this charge. It covers the campaign value shown above, plus fees."}
-          </label>
-          {!accepted && quote?.flex?.eligible ? (
-            <p className="text-xs text-slate-500">Tick the box to continue to payment.</p>
-          ) : null}
-          <Button
-            type="button"
-            onClick={payDeposit}
-            disabled={disabled || paying || quoting || !quote?.flex?.eligible || !accepted}
-            className={cn(
-              "h-11 w-full rounded-full bg-slate-950 text-white hover:bg-slate-800",
-              "disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100"
-            )}
-          >
-            {paying
-              ? "Opening payment…"
-              : quote?.flex?.schedule?.length > 1
-                ? `Pay deposit ${quote?.flex?.schedule?.[0] ? cedis(quote.flex.schedule[0].chargeGhs) : ""}`
-                : `Pay ${quote?.flex?.schedule?.[0] ? cedis(quote.flex.schedule[0].chargeGhs) : ""}`}
-          </Button>
         </div>
-      )}
+
+        <div>
+          <p className="text-sm font-medium text-slate-950">Payment frequency</p>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {FREQUENCIES.map((item) => {
+              const Icon = item.icon;
+              const selected = frequency === item.value;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  disabled={item.disabled}
+                  title={item.disabled ? "Milestone plans are not available yet" : undefined}
+                  onClick={() => setFrequency(item.value)}
+                  className={cn(
+                    "flex h-11 items-center justify-center gap-1.5 rounded-full border text-sm",
+                    selected
+                      ? "border-[#0055ff] bg-[#0055ff] text-white"
+                      : "border-slate-200 bg-white text-slate-700",
+                    item.disabled && "cursor-not-allowed bg-slate-50 text-slate-400 opacity-70"
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
+          <span className="text-sm font-medium text-slate-950">Campaign</span>
+          {hasDates ? (
+            <span className="text-sm tabular-nums text-slate-600">
+              {quote?.durationWeeks
+                ? `${quote.durationWeeks} week${quote.durationWeeks === 1 ? "" : "s"}`
+                : "—"}
+            </span>
+          ) : (
+            <select
+              value={durationWeeks}
+              onChange={(event) => setDurationWeeks(Number(event.target.value))}
+              aria-label="Campaign length"
+              className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-900"
+            >
+              {DURATION_OPTIONS.map((weeks) => (
+                <option key={weeks} value={weeks}>
+                  {weeks} week{weeks === 1 ? "" : "s"}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      <aside className="rounded-2xl border border-[#0055ff]/15 bg-[#f5f8ff] p-4">
+        <p className="text-sm font-semibold text-slate-950">Your payment plan</p>
+        {quoting ? (
+          <p className="mt-4 flex items-center gap-2 text-sm text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Calculating
+          </p>
+        ) : null}
+        {quoteError ? <p className="mt-4 text-sm text-slate-600">{quoteError}</p> : null}
+        {quote && !quote.flex?.eligible ? (
+          <p className="mt-4 text-sm text-slate-600">
+            These bookings need to be paid in full. A station has to accept Payollar Flex before a plan can start.
+          </p>
+        ) : null}
+        {quote?.flex?.eligible ? (
+          <>
+            <p className="mt-3 text-2xl font-semibold tabular-nums text-[#0055ff]">{cedis(quote.flex.agreedGhs)}</p>
+            <p className="text-xs text-slate-500">Campaign value</p>
+            <div className="mt-3 flex items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#dbe6ff]">
+                <div className="h-full rounded-full bg-[#0055ff]" style={{ width: `${Math.min(100, applied || 0)}%` }} />
+              </div>
+              <span className="text-xs font-medium tabular-nums text-[#0055ff]">{applied}% now</span>
+            </div>
+            <ol className="mt-4 space-y-3">
+              {schedule.map((line, index) => (
+                <li key={line.sequence} className="flex gap-2.5">
+                  <span className="flex flex-col items-center">
+                    <span
+                      className={cn(
+                        "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px]",
+                        index === 0 ? "border-[#0055ff] bg-[#0055ff] text-white" : "border-slate-300 bg-white"
+                      )}
+                    >
+                      {index === 0 ? "✓" : ""}
+                    </span>
+                    {index < schedule.length - 1 ? <span className="mt-1 w-px flex-1 bg-[#dbe6ff]" /> : null}
+                  </span>
+                  <span className="min-w-0 flex-1 pb-1">
+                    <span className="flex items-baseline justify-between gap-2 text-sm">
+                      <span className="font-medium text-slate-900">
+                        {index === 0 ? "Initial deposit" : line.label}
+                      </span>
+                      <span className="tabular-nums text-slate-950">{cedis(line.principalGhs)}</span>
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-4 text-slate-500">
+                      {lineShare(line, agreed)}% · {index === 0 ? "Due now" : dateLabel(line.dueOn)}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-4 text-slate-500">
+                      You pay {cedis(line.chargeGhs)} including fees
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+            {quote.fullPay?.length ? (
+              <p className="mt-3 text-xs text-slate-500">
+                {quote.fullPay.length} booking{quote.fullPay.length === 1 ? "" : "s"} stay on pay in full.
+              </p>
+            ) : null}
+          </>
+        ) : null}
+
+        <label className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-600">
+          <input
+            type="checkbox"
+            checked={accepted}
+            onChange={(event) => setAccepted(event.target.checked)}
+            className="mt-0.5 accent-[#0055ff]"
+          />
+          I accept this schedule. The station reviews it before any payment is collected.
+        </label>
+        <Button
+          type="button"
+          onClick={onPay}
+          disabled={disabled || paying || quoting || !quote?.flex?.eligible || !accepted}
+          className="mt-3 h-11 w-full rounded-full bg-[#0055ff] text-white hover:bg-[#0046d4] disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100"
+        >
+          {paying ? "Sending…" : "Send for approval"}
+        </Button>
+      </aside>
     </div>
   );
 }
