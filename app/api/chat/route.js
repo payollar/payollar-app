@@ -169,7 +169,8 @@ For how-to questions with no edit request, just explain clicks (no tools needed)
       tools,
       stopWhen,
       abortSignal: req.signal,
-      temperature: 0.4,
+      // Lower temp on rate-card guide for precise clicks + tool use
+      temperature: onRateCardEditor ? 0.2 : 0.4,
       maxTokens: 2200,
     });
 

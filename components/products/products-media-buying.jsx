@@ -161,9 +161,68 @@ function listingHref(listing) {
   return `/media/schedule?type=${listing.listingType}&listing=${listing.id}`;
 }
 
+function listingHasPhoto(listing) {
+  return Boolean(String(listing?.imageUrl || "").trim());
+}
+
+/** Stock fallbacks only for demo/seed cards; real stations without a photo use a name cover. */
 function listingImage(listing) {
-  if (listing.imageUrl) return listing.imageUrl;
-  return TYPE_META[listing.listingType]?.image || "/tv-media.jpg";
+  if (listingHasPhoto(listing)) return listing.imageUrl;
+  if (listing?.isDemo) {
+    return TYPE_META[listing.listingType]?.image || "/tv-media.jpg";
+  }
+  return null;
+}
+
+function ListingNameCover({ listing, className }) {
+  const meta = TYPE_META[listing.listingType] || TYPE_META.TV;
+  const name = String(listing.name || "Media").trim() || "Media";
+  return (
+    <div
+      className={cn(
+        "relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#0b1220] px-5 text-center",
+        className
+      )}
+      aria-label={name}
+    >
+      <div
+        className="pointer-events-none absolute inset-0 opacity-80"
+        style={{
+          background:
+            "radial-gradient(ellipse 80% 60% at 50% 20%, rgba(255,255,255,0.08), transparent 55%), linear-gradient(165deg, #0b1220 0%, #111827 45%, #020617 100%)",
+        }}
+      />
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.12]"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)",
+          backgroundSize: "28px 28px",
+        }}
+      />
+      <p className="relative text-[10px] font-semibold uppercase tracking-[0.22em] text-white/45">
+        {meta.label}
+      </p>
+      <p className="relative mt-2.5 line-clamp-3 max-w-[16rem] text-xl font-semibold tracking-tight text-white sm:text-2xl">
+        {name}
+      </p>
+    </div>
+  );
+}
+
+function ListingCoverMedia({ listing, imgClassName }) {
+  const src = listingImage(listing);
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt={listing.name}
+        className={cn("h-full w-full object-cover", imgClassName)}
+      />
+    );
+  }
+  return <ListingNameCover listing={listing} />;
 }
 
 function ListingCard({ listing, favorited, onToggleFavorite }) {
@@ -175,12 +234,7 @@ function ListingCard({ listing, favorited, onToggleFavorite }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition-shadow hover:shadow-md">
       <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={listingImage(listing)}
-          alt={listing.name}
-          className="h-full w-full object-cover"
-        />
+        <ListingCoverMedia listing={listing} />
         <span className="absolute left-2.5 top-2.5 rounded-full bg-slate-950/85 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white backdrop-blur-sm">
           {meta.label}
         </span>
@@ -478,11 +532,9 @@ function BillboardMarketplaceCard({ listing }) {
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition-shadow hover:shadow-md">
       <Link href={href} className="relative aspect-[16/10] overflow-hidden bg-slate-100">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={listingImage(listing)}
-          alt={listing.name}
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+        <ListingCoverMedia
+          listing={listing}
+          imgClassName="transition-transform duration-500 group-hover:scale-[1.03]"
         />
         <span
           className={cn(

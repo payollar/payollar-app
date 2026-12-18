@@ -329,8 +329,8 @@ export default function SmartRateCardPage() {
     }
   };
 
-  const handleDeleteRateCard = async (id) => {
-    if (!confirm("Delete this rate card?")) return;
+  const handleDeleteRateCard = async (id, { confirm: ask = true } = {}) => {
+    if (ask && !confirm("Delete this rate card?")) return false;
     try {
       const response = await fetch(`/api/media-agency/rate-cards/${id}`, {
         method: "DELETE",
@@ -339,10 +339,38 @@ export default function SmartRateCardPage() {
       if (!response.ok || !data.success) {
         throw new Error(data.error || "Failed to delete rate card");
       }
-      toast.success("Rate card deleted");
+      if (ask) toast.success("Rate card deleted");
       await refreshAll({ preferListingId: selectedListingId });
+      return true;
     } catch (error) {
       toast.error(error.message || "Failed to delete rate card");
+      return false;
+    }
+  };
+
+  const handleClearOrphanCards = async () => {
+    if (!orphanCards.length) return;
+    if (
+      !confirm(
+        `Delete all ${orphanCards.length} unlinked rate card${
+          orphanCards.length === 1 ? "" : "s"
+        }? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    let deleted = 0;
+    for (const card of orphanCards) {
+      const ok = await handleDeleteRateCard(card.id, { confirm: false });
+      if (ok) deleted += 1;
+    }
+    if (deleted) {
+      toast.success(
+        `Cleared ${deleted} unlinked rate card${deleted === 1 ? "" : "s"}`
+      );
+      if (selectedRateCardId && orphanCards.some((c) => c.id === selectedRateCardId)) {
+        setSelectedRateCardId(null);
+      }
     }
   };
 
@@ -537,9 +565,18 @@ export default function SmartRateCardPage() {
 
             {orphanCards.length > 0 ? (
               <div className="border-t border-slate-100 p-1.5">
-                <p className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-amber-700">
-                  Unlinked rate cards
-                </p>
+                <div className="flex items-center justify-between gap-2 px-3 py-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
+                    Unlinked rate cards
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleClearOrphanCards}
+                    className="text-[11px] font-semibold text-rose-600 transition hover:text-rose-700"
+                  >
+                    Clear all
+                  </button>
+                </div>
                 <ul>
                   {orphanCards.map((card) => (
                     <li key={card.id}>
@@ -569,6 +606,17 @@ export default function SmartRateCardPage() {
                               Link to a station
                             </p>
                           </div>
+                        </button>
+                        <button
+                          type="button"
+                          title="Delete unlinked rate card"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteRateCard(card.id);
+                          }}
+                          className="mr-0.5 mt-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100 focus-visible:opacity-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"

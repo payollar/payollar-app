@@ -31,10 +31,22 @@ import { cn } from "@/lib/utils";
 
 const FOLLOW_UPS_GUIDE = [
   "Rename Prime to Premium on the TVC table",
-  "How do I edit time segments with the ⋯ menu?",
   "Set M1 Mon–Fri 30 secs to 1200 on TVC",
-  "How do I add another rate row?",
+  "How do I edit time segments with the ⋯ menu?",
+  "Check my card and suggest one fix",
 ];
+
+function getBusyLabel(messages, isGuideMode) {
+  const last = [...(messages || [])].reverse().find((m) => m.role === "assistant");
+  for (const part of last?.parts || []) {
+    if (!isToolOrDynamicToolUIPart(part)) continue;
+    if (part.state === "output-available" || part.state === "output-error") continue;
+    const name = String(getToolOrDynamicToolName(part) || "");
+    if (name === "get_rate_card_snapshot") return "Reading your rate card…";
+    if (name === "propose_rate_card_edits") return "Preparing proposed edits…";
+  }
+  return isGuideMode ? "Guiding…" : "Thinking…";
+}
 
 const EDGE_PAD = 8;
 
@@ -230,12 +242,19 @@ export function FloatingChat() {
   });
 
   const isBusy = status === "in_progress" || status === "submitted";
+  const busyLabel = getBusyLabel(messages, isGuideMode);
+
+  const pendingProposals = extractPendingProposals(messages).filter(
+    (p) =>
+      !appliedProposalIds.has(p.toolCallId) &&
+      !dismissedProposalIds.has(p.toolCallId)
+  );
 
   useEffect(() => {
     if (isOpen && !isMinimized) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [messages, isOpen, isMinimized, isBusy]);
+  }, [messages, isOpen, isMinimized, isBusy, pendingProposals.length]);
 
   useEffect(() => {
     if (isOpen && !isMinimized) {
@@ -266,12 +285,6 @@ export function FloatingChat() {
     if (!text?.trim() || isBusy) return;
     sendMessage({ text: text.trim() });
   };
-
-  const pendingProposals = extractPendingProposals(messages).filter(
-    (p) =>
-      !appliedProposalIds.has(p.toolCallId) &&
-      !dismissedProposalIds.has(p.toolCallId)
-  );
 
   const applyProposal = async (proposal) => {
     if (!proposal?.rateCardId || !proposal.actions?.length) return;
@@ -425,6 +438,36 @@ export function FloatingChat() {
                     <p className="mt-1 text-xs leading-relaxed text-slate-500">
                       {chatContext.welcome}
                     </p>
+                    {isGuideMode ? (
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            ask(
+                              "Show me exactly how to edit time segments (⋯ on Time Class / Segment → Edit segments…) and how to change a price cell."
+                            )
+                          }
+                          className="rounded-xl border border-slate-200 bg-[#fafbfd] px-2.5 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-[#bfd4ff] hover:bg-[#f5f8ff] disabled:opacity-60"
+                        >
+                          Show me how
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy || !rateCardId}
+                          onClick={() =>
+                            ask(
+                              rateCardId
+                                ? "Look at my rate card snapshot and propose one useful edit I can approve (rename a bad segment or fill an empty price if obvious from context)."
+                                : "I want you to edit for me — remind me to select a station first."
+                            )
+                          }
+                          className="rounded-xl border border-[#bfd4ff] bg-[#eef2ff] px-2.5 py-2 text-[11px] font-semibold text-[#0055ff] transition hover:bg-[#e0e9ff] disabled:opacity-60"
+                        >
+                          Edit for me
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
 
                   {Array.isArray(chatContext.guideSteps) &&
@@ -703,7 +746,7 @@ export function FloatingChat() {
                 <div className="flex justify-start">
                   <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-md border border-slate-100 bg-white px-3.5 py-2.5 shadow-sm">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0055ff]" />
-                    <span className="text-xs text-slate-500">Thinking…</span>
+                    <span className="text-xs text-slate-500">{busyLabel}</span>
                   </div>
                 </div>
               ) : null}

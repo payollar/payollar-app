@@ -269,13 +269,21 @@ async function generateDraftObject(model, system, content) {
   });
 }
 
+/** Only run expensive enrich when the first pass is clearly incomplete. */
 function draftLooksThin(draft) {
   if (!draft?.sections?.length) return true;
-  const rows = draft.sections.reduce(
+  const tvc =
+    draft.sections.find((s) => String(s.title || "").toLowerCase() === "tvc") ||
+    draft.sections.find((s) => s.kind === "spot");
+  const tvcRows = tvc?.rows?.length || 0;
+  const totalRows = draft.sections.reduce(
     (n, s) => n + (Array.isArray(s.rows) ? s.rows.length : 0),
     0
   );
-  return rows < 3 || draftNeedsSpotEnrichment(draft);
+  // Skip enrich when we already have a usable spot grid (avoids schema-miss churn)
+  if (tvcRows >= 4 && totalRows >= 4) return false;
+  if (tvcRows >= 6) return false;
+  return tvcRows < 4 || draftNeedsSpotEnrichment(draft);
 }
 
 /**
@@ -488,10 +496,31 @@ Flat products use rates.rate. Never return empty sections if numbers are visible
       }),
     };
 
+    // Re-refine so summary/apply stay idempotent with the returned draft
+    draft = refineRateCardAiDraft(draft);
+    const summary = summarizeDraft(draft);
+    if (!summary.sectionCount || !summary.rowCount) {
+      return NextResponse.json(
+        {
+          error:
+            "AI found labels but no usable prices. Try a clearer photo of the rate table (or a sharper PDF page).",
+          draft,
+          summary,
+          debug: {
+            pageImages: pageImages.length,
+            imageUrls: imageUrls.length,
+            pdfTextChunks: pdfTexts.length,
+            model: modelId,
+          },
+        },
+        { status: 422 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
       draft,
-      summary: summarizeDraft(draft),
+      summary,
       model: modelId,
       enriched,
     });

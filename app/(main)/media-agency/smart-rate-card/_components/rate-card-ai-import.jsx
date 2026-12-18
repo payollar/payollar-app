@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { UploadButton } from "@uploadthing/react";
 import { toast } from "sonner";
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Loader2,
   Sparkles,
   Trash2,
@@ -34,18 +36,61 @@ function fileFromUpload(res) {
   };
 }
 
+function formatRatePreview(rates = {}) {
+  const entries = Object.entries(rates).filter(
+    ([, v]) => v != null && Number(v) > 0
+  );
+  if (!entries.length) return "no prices";
+  return entries
+    .slice(0, 4)
+    .map(([k, v]) => {
+      const label =
+        k === "rate"
+          ? "rate"
+          : k.endsWith("min")
+            ? k
+            : `${k}s`;
+      return `${label} ${Number(v).toLocaleString("en-GH")}`;
+    })
+    .join(" · ");
+}
+
+const EXTRACT_STAGES = [
+  "Uploading & preparing…",
+  "Reading tables & prices…",
+  "Mapping Ghana segments…",
+  "Building draft…",
+];
+
 export function RateCardAiImport({ rateCardId, onApplied }) {
   const [files, setFiles] = useState([]);
   const [extracting, setExtracting] = useState(false);
+  const [extractStage, setExtractStage] = useState(0);
   const [applying, setApplying] = useState(false);
   const [draft, setDraft] = useState(null);
   const [summary, setSummary] = useState(null);
   const [replaceExisting, setReplaceExisting] = useState(false);
+  const [expanded, setExpanded] = useState(() => new Set());
 
   const clearDraft = () => {
     setDraft(null);
     setSummary(null);
+    setExpanded(new Set());
   };
+
+  useEffect(() => {
+    if (!extracting) {
+      setExtractStage(0);
+      return undefined;
+    }
+    setExtractStage(0);
+    const timers = [
+      setTimeout(() => setExtractStage(1), 1200),
+      setTimeout(() => setExtractStage(2), 8000),
+      setTimeout(() => setExtractStage(3), 18000),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [extracting]);
 
   const runExtract = async (nextFiles = files) => {
     if (!nextFiles.length) {
@@ -67,16 +112,28 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
       if (!response.ok || !data.success) {
         throw new Error(data.error || "Could not read rate card");
       }
+      const sectionCount = data.summary?.sectionCount || 0;
+      const rowCount = data.summary?.rowCount || 0;
+      if (!sectionCount || !rowCount) {
+        throw new Error(
+          "AI found labels but no usable prices. Try a clearer photo of the rate table, then re-run."
+        );
+      }
       setDraft(data.draft);
       setSummary({
         ...(data.summary || {}),
         enriched: Boolean(data.enriched),
         model: data.model || null,
       });
+      // Auto-expand first section for price preview
+      const firstTitle = data.draft?.sections?.[0]?.title;
+      if (firstTitle) setExpanded(new Set([firstTitle]));
       toast.success(
-        `Found ${data.summary?.sectionCount || 0} format${
-          data.summary?.sectionCount === 1 ? "" : "s"
-        }${data.enriched ? " (refined)" : ""} — review and apply`
+        `Found ${sectionCount} format${
+          sectionCount === 1 ? "" : "s"
+        } · ${rowCount} row${rowCount === 1 ? "" : "s"}${
+          data.enriched ? " (refined)" : ""
+        } — review prices, then apply`
       );
     } catch (error) {
       toast.error(error.message || "AI import failed");
@@ -101,10 +158,32 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
       if (!response.ok || !data.success) {
         throw new Error(data.error || "Could not apply draft");
       }
+      const parts = [];
+      if (data.replaced) {
+        parts.push(
+          `updated ${data.replaced} existing format${
+            data.replaced === 1 ? "" : "s"
+          }`
+        );
+      }
+      const newlyAdded = Math.max(
+        0,
+        (data.applied || 0) - (data.replaced || 0)
+      );
+      if (newlyAdded) {
+        parts.push(
+          `added ${newlyAdded} new format${newlyAdded === 1 ? "" : "s"}`
+        );
+      }
+      if (data.skipped) {
+        parts.push(`skipped ${data.skipped}`);
+      }
       toast.success(
-        `Added ${data.applied} section${data.applied === 1 ? "" : "s"}${
-          data.skipped ? ` · skipped ${data.skipped} existing` : ""
-        }`
+        parts.length
+          ? `${parts.join(" · ")}. Open Guide if you need to fix a cell.`
+          : `Applied ${data.applied || 0} format${
+              data.applied === 1 ? "" : "s"
+            }`
       );
       clearDraft();
       setFiles([]);
@@ -114,6 +193,15 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
     } finally {
       setApplying(false);
     }
+  };
+
+  const toggleExpanded = (title) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(title)) next.delete(title);
+      else next.add(title);
+      return next;
+    });
   };
 
   return (
@@ -129,7 +217,8 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
             </h3>
           </div>
           <p className="text-xs text-slate-500 sm:text-sm">
-            Upload a clear photo or PDF of your rate card.
+            Clear upright photo or PDF of the main rate table. Matching formats
+            (like TVC) are updated when you apply.
           </p>
         </div>
       </div>
@@ -177,6 +266,13 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
         ) : null}
       </div>
 
+      {extracting ? (
+        <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#bfd4ff]/60 bg-white/80 px-3 py-2.5 text-xs text-slate-600">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#0055ff]" />
+          <span>{EXTRACT_STAGES[extractStage] || EXTRACT_STAGES[0]}</span>
+        </div>
+      ) : null}
+
       {files.length ? (
         <ul className="mt-3 flex flex-wrap gap-2">
           {files.map((file) => (
@@ -206,7 +302,7 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-slate-950">
-                Draft ready
+                Draft ready — check prices
               </p>
               <p className="text-xs text-slate-500">
                 {summary?.sectionCount || 0} formats · {summary?.rowCount || 0}{" "}
@@ -243,23 +339,60 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
             </div>
           </div>
 
-          <ul className="max-h-48 space-y-1.5 overflow-y-auto text-sm">
-            {draft.sections.map((section) => (
-              <li
-                key={`${section.title}-${section.kind}`}
-                className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2"
-              >
-                <span className="min-w-0 truncate font-medium text-slate-800">
-                  {section.title}
-                </span>
-                <span className="shrink-0 text-[11px] text-slate-500">
-                  {section.kind} · {section.rows?.length || 0} rows
-                  {typeof section.confidence === "number"
-                    ? ` · ${Math.round(section.confidence * 100)}%`
-                    : ""}
-                </span>
-              </li>
-            ))}
+          <ul className="max-h-64 space-y-1.5 overflow-y-auto text-sm">
+            {draft.sections.map((section) => {
+              const isOpen = expanded.has(section.title);
+              const previewRows = (section.rows || []).slice(0, 3);
+              return (
+                <li
+                  key={`${section.title}-${section.kind}`}
+                  className="rounded-xl bg-slate-50"
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleExpanded(section.title)}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5 font-medium text-slate-800">
+                      {isOpen ? (
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      )}
+                      <span className="truncate">{section.title}</span>
+                    </span>
+                    <span className="shrink-0 text-[11px] text-slate-500">
+                      {section.kind} · {section.rows?.length || 0} rows
+                    </span>
+                  </button>
+                  {isOpen && previewRows.length ? (
+                    <ul className="space-y-1 border-t border-slate-100 px-3 py-2">
+                      {previewRows.map((row, idx) => (
+                        <li
+                          key={`${row.segment}-${row.days}-${idx}`}
+                          className="text-[11px] leading-snug text-slate-600"
+                        >
+                          <span className="font-medium text-slate-800">
+                            {row.segment}
+                          </span>
+                          {row.days ? ` · ${row.days}` : ""}
+                          {row.timeRange ? ` · ${row.timeRange}` : ""}
+                          <span className="block text-slate-500">
+                            {formatRatePreview(row.rates)}
+                          </span>
+                        </li>
+                      ))}
+                      {(section.rows?.length || 0) > previewRows.length ? (
+                        <li className="text-[10px] text-slate-400">
+                          +{section.rows.length - previewRows.length} more rows
+                          after apply
+                        </li>
+                      ) : null}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
@@ -273,7 +406,7 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
                 htmlFor="replace-existing"
                 className="text-xs font-normal text-slate-600"
               >
-                Replace existing sections on this card
+                Wipe all formats first (matching names update either way)
               </Label>
             </div>
             <div className="flex gap-2">
@@ -291,7 +424,10 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
                 className={cn(
                   "h-9 rounded-full bg-[#0055ff] text-white hover:bg-[#0046d4]"
                 )}
-                disabled={applying}
+                disabled={
+                  applying ||
+                  !(summary?.sectionCount > 0 && summary?.rowCount > 0)
+                }
                 onClick={runApply}
               >
                 {applying ? (

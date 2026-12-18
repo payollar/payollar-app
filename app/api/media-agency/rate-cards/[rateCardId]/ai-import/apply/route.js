@@ -52,11 +52,13 @@ export async function POST(request, { params }) {
 
     const applied = result.created.filter((c) => !c.skipped).length;
     const skipped = result.created.filter((c) => c.skipped).length;
+    const replaced = result.created.filter((c) => c.replaced).length;
 
     return NextResponse.json({
       success: true,
       applied,
       skipped,
+      replaced,
       created: result.created,
       draft: result.draft,
     });

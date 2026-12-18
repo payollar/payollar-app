@@ -223,7 +223,8 @@ export default async function MediaAgencyProfilePage({ params }) {
                   <div className="flex min-w-0 items-start gap-3">
                     <div
                       className={cn(
-                        "flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100"
+                        "flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl",
+                        listing.imageUrl ? "bg-slate-100" : "bg-[#0b1220]"
                       )}
                     >
                       {listing.imageUrl ? (
@@ -234,7 +235,9 @@ export default async function MediaAgencyProfilePage({ params }) {
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <Radio className="h-4 w-4 text-slate-400" />
+                        <span className="px-1 text-center text-[9px] font-semibold leading-tight text-white line-clamp-3">
+                          {listing.name}
+                        </span>
                       )}
                     </div>
                     <div className="min-w-0">
