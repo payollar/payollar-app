@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { FloatingChat } from "@/components/FloatingChat";
 import { MainWrapper } from "@/components/main-wrapper";
 import { ChunkLoadRecovery } from "@/components/chunk-load-recovery";
+import { PayollarAiProvider } from "@/lib/payollar-ai-context";
 
 const inter = localFont({
   src: "./fonts/inter-latin.woff2",
@@ -92,7 +93,9 @@ export default function RootLayout({ children }) {
             </MainWrapper>
           </div>
 
-          <FloatingChat />
+          <PayollarAiProvider>
+            <FloatingChat />
+          </PayollarAiProvider>
           <Toaster richColors />
         </ThemeProvider>
       </body>

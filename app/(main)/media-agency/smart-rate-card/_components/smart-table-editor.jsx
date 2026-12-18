@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -1246,21 +1247,12 @@ export function SmartTableEditor({ table, onUpdate, sectionKind = "spot" }) {
 
   if (!table) return null;
 
-  return (
-    <>
-      {isExpanded ? (
-        <button
-          type="button"
-          aria-label="Close expanded table"
-          className="fixed inset-0 z-40 cursor-default bg-slate-950/40 backdrop-blur-[1px]"
-          onClick={() => setIsExpanded(false)}
-        />
-      ) : null}
+  const editor = (
       <div
         className={cn(
           "w-full overflow-hidden rounded-lg border bg-background",
           isExpanded &&
-            "fixed inset-3 z-50 flex max-h-[calc(100vh-1.5rem)] flex-col rounded-2xl border-slate-200 bg-white shadow-2xl shadow-slate-900/20"
+            "flex h-full min-h-0 flex-col rounded-2xl border-slate-200 bg-white"
         )}
       >
       {/* Table Header Toolbar */}
@@ -1283,7 +1275,11 @@ export function SmartTableEditor({ table, onUpdate, sectionKind = "spot" }) {
             title={isExpanded ? "Exit full view (Esc)" : "Expand table"}
             aria-label={isExpanded ? "Exit full view" : "Expand table"}
             aria-pressed={isExpanded}
-            onClick={() => setIsExpanded((v) => !v)}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsExpanded((v) => !v);
+            }}
           >
             {isExpanded ? (
               <Minimize2 className="h-4 w-4" />
@@ -2054,6 +2050,24 @@ export function SmartTableEditor({ table, onUpdate, sectionKind = "spot" }) {
         ) : null}
       </div>
       </div>
-    </>
+  );
+
+  if (!isExpanded || typeof document === "undefined") {
+    return editor;
+  }
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100]">
+      <button
+        type="button"
+        aria-label="Close expanded table"
+        className="absolute inset-0 cursor-default bg-slate-950/45 backdrop-blur-[1px]"
+        onClick={() => setIsExpanded(false)}
+      />
+      <div className="absolute inset-3 z-[1] flex overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/25">
+        {editor}
+      </div>
+    </div>,
+    document.body
   );
 }

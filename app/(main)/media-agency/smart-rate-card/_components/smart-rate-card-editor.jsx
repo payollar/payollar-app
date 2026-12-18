@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePayollarAi } from "@/lib/payollar-ai-context";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -105,10 +106,24 @@ export function SmartRateCardEditor({
   const [customAdTypeName, setCustomAdTypeName] = useState("");
   const [customSectionKind, setCustomSectionKind] = useState("flat");
   const [addingAdTypeKey, setAddingAdTypeKey] = useState(null);
+  const { setRateCardId, editRevision } = usePayollarAi();
+
+  useEffect(() => {
+    setRateCardId(rateCardId || null);
+    return () => setRateCardId(null);
+  }, [rateCardId, setRateCardId]);
 
   useEffect(() => {
     fetchRateCard();
   }, [rateCardId]);
+
+  useEffect(() => {
+    if (editRevision > 0) {
+      fetchRateCard();
+      onUpdate?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh when AI applies edits
+  }, [editRevision]);
 
   const syncRateForm = (card) => {
     setNewTitle(card.title || "");
