@@ -71,17 +71,12 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
       setSummary({
         ...(data.summary || {}),
         enriched: Boolean(data.enriched),
-        filledMissing: Boolean(data.filledMissing),
-        inventoryCount: data.inventory?.products?.length || 0,
+        model: data.model || null,
       });
-      const passes = [
-        data.enriched ? "spot refine" : null,
-        data.filledMissing ? "product fill" : null,
-      ].filter(Boolean);
       toast.success(
         `Found ${data.summary?.sectionCount || 0} format${
           data.summary?.sectionCount === 1 ? "" : "s"
-        }${passes.length ? ` (${passes.join(" · ")})` : ""} — review and apply`
+        }${data.enriched ? " (refined)" : ""} — review and apply`
       );
     } catch (error) {
       toast.error(error.message || "AI import failed");
@@ -177,7 +172,7 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
             ) : (
               <Sparkles className="mr-2 h-4 w-4" />
             )}
-            {extracting ? "Reading (multi-pass)…" : "Re-run AI"}
+            {extracting ? "Reading…" : "Re-run AI"}
           </Button>
         ) : null}
       </div>
@@ -228,20 +223,12 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
                   Ghana M-classes
                 </Badge>
               ) : null}
-              {summary?.enriched || summary?.filledMissing ? (
+              {summary?.enriched ? (
                 <Badge
                   variant="outline"
                   className="rounded-full border-sky-200 bg-sky-50 text-[10px] uppercase text-sky-700"
                 >
-                  multi-pass
-                </Badge>
-              ) : null}
-              {summary?.inventoryCount ? (
-                <Badge
-                  variant="outline"
-                  className="rounded-full text-[10px] uppercase"
-                >
-                  {summary.inventoryCount} spotted
+                  refined
                 </Badge>
               ) : null}
               {(summary?.kinds || []).map((kind) => (

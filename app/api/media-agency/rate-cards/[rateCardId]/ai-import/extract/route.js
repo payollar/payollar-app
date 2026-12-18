@@ -3,23 +3,18 @@ import { openai } from "@ai-sdk/openai";
 import { generateObject, generateText, NoObjectGeneratedError } from "ai";
 import { checkUser } from "@/lib/checkUser";
 import { db } from "@/lib/prisma";
-import {
-  buildInventoryPrompt,
-  matchGhanaProduct,
-} from "@/lib/rate-card-ai-domain";
+import { matchGhanaProduct } from "@/lib/rate-card-ai-domain";
 import {
   RATE_CARD_AI_SYSTEM_PROMPT,
   RATE_CARD_AI_SPOT_ENRICH_PROMPT,
   draftNeedsSpotEnrichment,
   mergeRateCardAiDrafts,
-  normalizeRateCardAiDraft,
-  rateCardAiDraftSchema,
-  rateCardInventorySchema,
   refineRateCardAiDraft,
+  rateCardAiDraftSchema,
   summarizeDraft,
 } from "@/lib/rate-card-ai-import";
 
-export const maxDuration = 120;
+export const maxDuration = 90;
 
 function isImageType(type = "", name = "") {
   const t = String(type || "").toLowerCase();
@@ -40,91 +35,140 @@ function fileUrl(file) {
   return file?.ufsUrl || file?.url || null;
 }
 
+/** OpenAI billing/quota ≠ Payollar app credits */
+function mapAiProviderError(error) {
+  const msg = String(
+    error?.message ||
+      error?.data?.error?.message ||
+      error?.cause?.message ||
+      error ||
+      ""
+  );
+  const code = String(
+    error?.code ||
+      error?.data?.error?.code ||
+      error?.cause?.code ||
+      ""
+  );
+  const blob = `${msg} ${code}`.toLowerCase();
+
+  if (
+    /insufficient_quota|exceeded.?your.?current.?quota|billing_not_active|payment_required|out of credits?|credit balance|you exceeded your current quota/.test(
+      blob
+    )
+  ) {
+    return {
+      status: 402,
+      error:
+        "OpenAI API quota/billing is exhausted on this API key — not Payollar app credits. Check billing & usage limits at platform.openai.com, then retry.",
+    };
+  }
+  if (/rate.?limit|429|too many requests/.test(blob)) {
+    return {
+      status: 429,
+      error: "OpenAI rate limit hit. Wait a few seconds and try again.",
+    };
+  }
+  if (/invalid.?api.?key|incorrect api key|authentication/i.test(blob)) {
+    return {
+      status: 401,
+      error: "OpenAI API key is invalid. Update OPENAI_API_KEY and restart.",
+    };
+  }
+  return {
+    status: 500,
+    error: msg || "Failed to extract rate card",
+  };
+}
+
 async function loadPdfBuffer(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("Failed to download PDF");
   return Buffer.from(await res.arrayBuffer());
 }
 
-async function extractPdfText(buf) {
+/**
+ * One PDFParse session for text + tables + optional page shots.
+ * Skips screenshots when text is rich enough (big win for speed/cost).
+ */
+async function analyzePdf(buf, { name, maxPages = 2 }) {
+  const result = { textChunk: "", tableChunk: "", pageImages: [] };
   try {
     const { PDFParse } = await import("pdf-parse");
     const parser = new PDFParse({ data: buf });
     try {
-      const parsed = await parser.getText();
-      return String(parsed?.text || "").slice(0, 24000);
-    } finally {
-      await parser.destroy?.();
-    }
-  } catch {
-    return "";
-  }
-}
+      const tablesPromise =
+        typeof parser.getTable === "function"
+          ? parser.getTable().catch(() => null)
+          : Promise.resolve(null);
+      const [parsed, tables] = await Promise.all([
+        parser.getText(),
+        tablesPromise,
+      ]);
 
-async function extractPdfTables(buf) {
-  try {
-    const { PDFParse } = await import("pdf-parse");
-    const parser = new PDFParse({ data: buf });
-    try {
-      const tables = await parser.getTable?.();
-      if (!tables) return "";
-      const pages = Array.isArray(tables?.pages) ? tables.pages : [];
-      const lines = [];
-      for (const page of pages.slice(0, 3)) {
-        const pageTables = Array.isArray(page?.tables) ? page.tables : [];
-        for (const table of pageTables) {
-          const rows = Array.isArray(table) ? table : table?.rows || [];
-          for (const row of rows) {
-            const cells = Array.isArray(row) ? row : [];
-            const line = cells
-              .map((c) => String(c ?? "").trim())
-              .filter(Boolean)
-              .join(" | ");
-            if (line) lines.push(line);
+      const text = String(parsed?.text || "").slice(0, 20000);
+      if (text.length > 40) {
+        result.textChunk = `PDF text (${name}):\n${text}`;
+      }
+
+      if (tables) {
+        const pages = Array.isArray(tables?.pages) ? tables.pages : [];
+        const lines = [];
+        for (const page of pages.slice(0, maxPages)) {
+          const pageTables = Array.isArray(page?.tables) ? page.tables : [];
+          for (const table of pageTables) {
+            const rows = Array.isArray(table) ? table : table?.rows || [];
+            for (const row of rows) {
+              const cells = Array.isArray(row) ? row : [];
+              const line = cells
+                .map((c) => String(c ?? "").trim())
+                .filter(Boolean)
+                .join(" | ");
+              if (line) lines.push(line);
+            }
+            lines.push("---");
           }
-          lines.push("---");
+        }
+        const tableText = lines.join("\n").slice(0, 16000);
+        if (tableText.length > 40) {
+          result.tableChunk = `PDF tables (${name}):\n${tableText}`;
         }
       }
-      return lines.join("\n").slice(0, 20000);
-    } finally {
-      await parser.destroy?.();
-    }
-  } catch {
-    return "";
-  }
-}
 
-async function extractPdfPageImages(buf, maxPages = 3) {
-  try {
-    const { PDFParse } = await import("pdf-parse");
-    const parser = new PDFParse({ data: buf });
-    try {
-      const shot = await parser.getScreenshot?.({
-        first: 1,
-        last: maxPages,
-        imageDataUrl: true,
-        scale: 2,
-      });
-      const pages = Array.isArray(shot?.pages) ? shot.pages : [];
-      return pages
-        .map((p) => p?.dataUrl || p?.imageDataUrl || null)
-        .filter(Boolean)
-        .slice(0, maxPages);
+      // Vision only for scan-like PDFs (little extractable text)
+      const textLen = text.length;
+      if (textLen < 500) {
+        try {
+          const shot = await parser.getScreenshot?.({
+            first: 1,
+            last: maxPages,
+            imageDataUrl: true,
+            scale: 1.25,
+          });
+          const pages = Array.isArray(shot?.pages) ? shot.pages : [];
+          result.pageImages = pages
+            .map((p) => p?.dataUrl || p?.imageDataUrl || null)
+            .filter(Boolean)
+            .slice(0, maxPages);
+        } catch (err) {
+          console.warn("PDF screenshot failed:", err?.message || err);
+        }
+      }
     } finally {
       await parser.destroy?.();
     }
   } catch (err) {
-    console.warn("PDF screenshot failed:", err?.message || err);
-    return [];
+    console.warn("PDF analyze failed:", err?.message || err);
   }
+  return result;
 }
 
 function mediaParts({ imageUrls, pageImages, pdfTexts }) {
   const parts = [];
-  for (const url of imageUrls.slice(0, 4)) {
+  for (const url of imageUrls.slice(0, 3)) {
     parts.push({ type: "image", image: url });
   }
-  for (const dataUrl of pageImages.slice(0, 4)) {
+  for (const dataUrl of pageImages.slice(0, 2)) {
     parts.push({ type: "image", image: dataUrl });
   }
   if (pdfTexts.length) {
@@ -138,29 +182,15 @@ function mediaParts({ imageUrls, pageImages, pdfTexts }) {
   return parts;
 }
 
-function buildExtractContent({ rateCard, imageUrls, pdfTexts, pageImages, inventory }) {
-  const inventoryHint = inventory
-    ? `\nInventory from first look:\n${JSON.stringify(
-        {
-          stationName: inventory.stationName,
-          detectedLayout: inventory.detectedLayout,
-          hasSpotDurationGrid: inventory.hasSpotDurationGrid,
-          products: inventory.products,
-          segmentLabelsSeen: inventory.segmentLabelsSeen,
-        },
-        null,
-        2
-      )}\nExtract FULL prices for every listed product. Map titles to canonical names (TVC, LPM, Crawlers…).`
-    : "";
-
+function buildExtractContent({ rateCard, imageUrls, pdfTexts, pageImages }) {
   return [
     {
       type: "text",
       text: `Digitize this station rate card. Listing type: ${
         rateCard.listingType || "TV"
       }. Rate card title: ${rateCard.title || "Untitled"}.
-${inventoryHint}
 
+Extract EVERY priced product/table (TVC, LPM, Crawlers, Mentions, Documentaries, etc.).
 Use Premium/M1–M4 when printed. rates.sec15/sec30/sec45/sec60 for TVC; rates.rate for flat products; rates.min5… for documentaries.
 Never return an empty sections array if prices are visible.`,
     },
@@ -198,9 +228,18 @@ async function generateWithSchema(model, { schema, system, content }) {
     });
     return result.object;
   } catch (err) {
+    const mapped = mapAiProviderError(err);
+    if (mapped.status === 402 || mapped.status === 429 || mapped.status === 401) {
+      const e = new Error(mapped.error);
+      e.status = mapped.status;
+      throw e;
+    }
+
     const schemaFail =
       NoObjectGeneratedError.isInstance?.(err) ||
-      /did not match schema|no object generated/i.test(String(err?.message || ""));
+      /did not match schema|no object generated/i.test(
+        String(err?.message || "")
+      );
     if (!schemaFail) throw err;
 
     console.warn(
@@ -230,28 +269,18 @@ async function generateDraftObject(model, system, content) {
   });
 }
 
-function missingProducts(inventory, draft) {
-  const have = new Set(
-    (draft.sections || []).map((s) => String(s.title || "").toLowerCase())
+function draftLooksThin(draft) {
+  if (!draft?.sections?.length) return true;
+  const rows = draft.sections.reduce(
+    (n, s) => n + (Array.isArray(s.rows) ? s.rows.length : 0),
+    0
   );
-  const missing = [];
-  for (const product of inventory?.products || []) {
-    const matched = matchGhanaProduct(product.title) || product;
-    const title = matched.title || product.title;
-    if (!have.has(String(title).toLowerCase())) {
-      missing.push({
-        title,
-        kind: matched.kind || product.kind || "flat",
-        notes: product.notes || null,
-      });
-    }
-  }
-  return missing;
+  return rows < 3 || draftNeedsSpotEnrichment(draft);
 }
 
 /**
  * POST { files: [{ url, ufsUrl?, type?, name? }] }
- * Inventory → full extract → spot enrich → missing-product fill → refine.
+ * Fast path: 1 digitize pass (+ optional enrich/recovery only when thin).
  */
 export async function POST(request, { params }) {
   try {
@@ -273,7 +302,10 @@ export async function POST(request, { params }) {
       select: { id: true },
     });
     if (!mediaAgency) {
-      return NextResponse.json({ error: "Media agency not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Media agency not found" },
+        { status: 404 }
+      );
     }
 
     const rateCard = await db.rateCard.findFirst({
@@ -281,7 +313,10 @@ export async function POST(request, { params }) {
       select: { id: true, listingType: true, title: true },
     });
     if (!rateCard) {
-      return NextResponse.json({ error: "Rate card not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Rate card not found" },
+        { status: 404 }
+      );
     }
 
     const body = await request.json();
@@ -297,7 +332,7 @@ export async function POST(request, { params }) {
     const pdfTexts = [];
     const pageImages = [];
 
-    for (const file of files.slice(0, 4)) {
+    for (const file of files.slice(0, 3)) {
       const url = fileUrl(file);
       if (!url) continue;
       const name = file.name || url;
@@ -309,16 +344,10 @@ export async function POST(request, { params }) {
 
       try {
         const buf = await loadPdfBuffer(url);
-        const text = await extractPdfText(buf);
-        const tables = await extractPdfTables(buf);
-        if (text && text.length > 40) {
-          pdfTexts.push(`PDF text (${name}):\n${text}`);
-        }
-        if (tables && tables.length > 40) {
-          pdfTexts.push(`PDF tables (${name}):\n${tables}`);
-        }
-        const shots = await extractPdfPageImages(buf, 3);
-        pageImages.push(...shots);
+        const analyzed = await analyzePdf(buf, { name, maxPages: 2 });
+        if (analyzed.textChunk) pdfTexts.push(analyzed.textChunk);
+        if (analyzed.tableChunk) pdfTexts.push(analyzed.tableChunk);
+        pageImages.push(...analyzed.pageImages);
       } catch (err) {
         console.warn("PDF parse failed:", err?.message || err);
       }
@@ -335,44 +364,18 @@ export async function POST(request, { params }) {
       );
     }
 
-    const modelId = process.env.OPENAI_RATE_CARD_MODEL || "gpt-4o";
+    // mini is ~10–20× cheaper/faster for vision tables; override with OPENAI_RATE_CARD_MODEL
+    const modelId = process.env.OPENAI_RATE_CARD_MODEL || "gpt-4o-mini";
     const model = openai(modelId);
-
-    // Pass 0 — inventory (what products / layout)
-    let inventory = null;
-    try {
-      inventory = await generateWithSchema(model, {
-        schema: rateCardInventorySchema,
-        system: buildInventoryPrompt(),
-        content: [
-          {
-            type: "text",
-            text: `Inventory this ${rateCard.listingType || "TV"} rate card (${rateCard.title || "Untitled"}). Identify Ghana Premium/M1–M4 if present and list every product table/column.`,
-          },
-          ...media,
-        ],
-      });
-      if (Array.isArray(inventory?.products)) {
-        inventory.products = inventory.products.map((p) => {
-          const matched = matchGhanaProduct(p.title);
-          return matched
-            ? { ...p, title: matched.title, kind: matched.kind }
-            : p;
-        });
-      }
-    } catch (invErr) {
-      console.warn("ai-import inventory failed:", invErr?.message || invErr);
-    }
 
     const content = buildExtractContent({
       rateCard,
       imageUrls,
       pdfTexts,
       pageImages,
-      inventory,
     });
 
-    // Pass 1 — full digitize
+    // Pass 1 — single digitize (inventory folded into system prompt)
     const firstObject = await generateDraftObject(
       model,
       RATE_CARD_AI_SYSTEM_PROMPT,
@@ -380,20 +383,20 @@ export async function POST(request, { params }) {
     );
     let draft = refineRateCardAiDraft(firstObject);
     let enriched = false;
-    let filledMissing = false;
 
     console.info("ai-import first pass", {
-      inventoryProducts: inventory?.products?.length || 0,
       rawSections: Array.isArray(firstObject?.sections)
         ? firstObject.sections.length
         : 0,
       refinedSections: draft.sections.length,
       layout: draft.detectedLayout,
       pageImages: pageImages.length,
+      pdfTextChunks: pdfTexts.length,
+      model: modelId,
     });
 
-    // Pass 2 — spot grid enrich when thin
-    if (draftNeedsSpotEnrichment(draft) && draft.sections.length > 0) {
+    // Pass 2 — only when thin (spot grid weak / few rows)
+    if (draft.sections.length > 0 && draftLooksThin(draft)) {
       try {
         const secondObject = await generateDraftObject(
           model,
@@ -404,10 +407,7 @@ export async function POST(request, { params }) {
               text: `Prior sections: ${draft.sections
                 .map((s) => `${s.title}(${s.kind},${s.rows.length} rows)`)
                 .join(", ")}.
-Inventory products still expected: ${(inventory?.products || [])
-                .map((p) => p.title)
-                .join(", ") || "unknown"}.
-Improve the Spot Advert matrix + product columns.`,
+Improve the Spot Advert matrix + any missing product columns with real prices.`,
             },
             ...media.filter((p) => p.type === "image"),
             ...media.filter(
@@ -417,48 +417,20 @@ Improve the Spot Advert matrix + product columns.`,
             ),
           ]
         );
-        draft = refineRateCardAiDraft(mergeRateCardAiDrafts(draft, secondObject));
+        draft = refineRateCardAiDraft(
+          mergeRateCardAiDrafts(draft, secondObject)
+        );
         enriched = true;
       } catch (enrichErr) {
+        const mapped = mapAiProviderError(enrichErr);
+        if (mapped.status === 402 || mapped.status === 429) {
+          throw Object.assign(new Error(mapped.error), {
+            status: mapped.status,
+          });
+        }
         console.warn(
           "ai-import enrich pass failed:",
           enrichErr?.message || enrichErr
-        );
-      }
-    }
-
-    // Pass 3 — fill products inventory saw but draft still missing
-    const stillMissing = missingProducts(inventory, draft);
-    if (stillMissing.length && draft.sections.length > 0) {
-      try {
-        const fillObject = await generateDraftObject(
-          model,
-          `${RATE_CARD_AI_SYSTEM_PROMPT}
-
-Focused fill pass: extract ONLY these missing products (with real prices from the document):
-${stillMissing.map((p) => `- ${p.title} (${p.kind})`).join("\n")}
-Return a draft whose sections array contains these products. Do not invent prices.`,
-          [
-            {
-              type: "text",
-              text: `Missing from draft: ${stillMissing
-                .map((p) => p.title)
-                .join(", ")}. Pull their prices from the card.`,
-            },
-            ...media.filter((p) => p.type === "image"),
-            ...media.filter(
-              (p) =>
-                p.type === "text" &&
-                String(p.text || "").startsWith("Extracted PDF")
-            ),
-          ]
-        );
-        draft = refineRateCardAiDraft(mergeRateCardAiDrafts(draft, fillObject));
-        filledMissing = true;
-      } catch (fillErr) {
-        console.warn(
-          "ai-import missing-product fill failed:",
-          fillErr?.message || fillErr
         );
       }
     }
@@ -475,6 +447,12 @@ Flat products use rates.rate. Never return empty sections if numbers are visible
         );
         draft = refineRateCardAiDraft(recovery);
       } catch (recoveryErr) {
+        const mapped = mapAiProviderError(recoveryErr);
+        if (mapped.status === 402 || mapped.status === 429) {
+          throw Object.assign(new Error(mapped.error), {
+            status: mapped.status,
+          });
+        }
         console.warn(
           "ai-import recovery failed:",
           recoveryErr?.message || recoveryErr
@@ -488,37 +466,41 @@ Flat products use rates.rate. Never return empty sections if numbers are visible
           error:
             "AI couldn’t find priced sections. Try a clearer photo of the main rate table (or a sharper PDF page).",
           draft,
-          inventory,
           debug: {
             pageImages: pageImages.length,
             imageUrls: imageUrls.length,
             pdfTextChunks: pdfTexts.length,
+            model: modelId,
           },
         },
         { status: 422 }
       );
     }
 
-    if (inventory?.stationName && !draft.stationName) {
-      draft = { ...draft, stationName: inventory.stationName };
-    }
+    // Normalize Ghana product titles when model returns aliases
+    draft = {
+      ...draft,
+      sections: draft.sections.map((section) => {
+        const matched = matchGhanaProduct(section.title);
+        return matched
+          ? { ...section, title: matched.title, kind: matched.kind || section.kind }
+          : section;
+      }),
+    };
 
     return NextResponse.json({
       success: true,
       draft,
       summary: summarizeDraft(draft),
-      inventory,
       model: modelId,
       enriched,
-      filledMissing,
     });
   } catch (error) {
     console.error("ai-import extract:", error);
+    const mapped = mapAiProviderError(error);
     return NextResponse.json(
-      {
-        error: error.message || "Failed to extract rate card",
-      },
-      { status: 500 }
+      { error: mapped.error },
+      { status: error?.status || mapped.status }
     );
   }
 }
