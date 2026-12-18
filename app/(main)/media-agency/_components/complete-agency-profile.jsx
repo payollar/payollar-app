@@ -14,8 +14,8 @@ import { cn } from "@/lib/utils";
 import {
   clearStoredMediaAgencyType,
   mediaAgencyTypeMeta,
-  readStoredMediaAgencyType,
-  storeMediaAgencyType,
+  readStoredMediaAgencyTypes,
+  storeMediaAgencyTypes,
 } from "@/lib/media-agency-type";
 
 const inputClass =
@@ -32,8 +32,8 @@ export function CompleteAgencyProfile({
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
-  const [primaryMediaType, setPrimaryMediaType] = useState(
-    () => readStoredMediaAgencyType() || ""
+  const [mediaTypes, setMediaTypes] = useState(
+    () => readStoredMediaAgencyTypes()
   );
   const [form, setForm] = useState({
     agencyName: "",
@@ -43,6 +43,7 @@ export function CompleteAgencyProfile({
     website: "",
   });
 
+  const primaryMediaType = mediaTypes[0] || "";
   const typeMeta = useMemo(
     () => mediaAgencyTypeMeta(primaryMediaType),
     [primaryMediaType]
@@ -57,8 +58,8 @@ export function CompleteAgencyProfile({
     e.preventDefault();
     setError("");
 
-    if (!primaryMediaType) {
-      setError("Choose your media type (TV, Radio, etc.).");
+    if (!mediaTypes.length) {
+      setError("Choose at least one media type (TV, Radio, etc.).");
       return;
     }
 
@@ -69,7 +70,7 @@ export function CompleteAgencyProfile({
 
     setIsLoading(true);
     try {
-      storeMediaAgencyType(primaryMediaType);
+      storeMediaAgencyTypes(mediaTypes);
       const response = await fetch("/api/media-agency/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -79,6 +80,7 @@ export function CompleteAgencyProfile({
           email: form.email.trim(),
           phone: form.phone.trim(),
           website: form.website.trim(),
+          mediaTypes,
           primaryMediaType,
         }),
       });
@@ -105,7 +107,7 @@ export function CompleteAgencyProfile({
     <MediaAgencyPageShell
       eyebrow="Media agency"
       title="Finish setup"
-      description="Choose your media type and company details to open the dashboard."
+      description="Choose your media types and company details to open the dashboard."
     >
       <div className={cn(DASHBOARD_CARD_CLASS, "mx-auto max-w-lg p-6 sm:p-8")}>
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -121,13 +123,14 @@ export function CompleteAgencyProfile({
           <div className="space-y-2">
             <Label>What do you sell?</Label>
             <p className="text-xs text-slate-500">
-              Locks your dashboard to one vertical (TV won’t see radio tools).
+              Select every vertical you sell — tools match what you pick.
             </p>
             <MediaTypePicker
-              value={primaryMediaType}
-              onChange={(type) => {
-                setPrimaryMediaType(type);
-                storeMediaAgencyType(type);
+              multiple
+              value={mediaTypes}
+              onChange={(types) => {
+                setMediaTypes(types);
+                storeMediaAgencyTypes(types);
                 if (error) setError("");
               }}
               disabled={isLoading}

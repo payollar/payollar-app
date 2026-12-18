@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma";
 import { auth as betterAuth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { normalizeMediaAgencyType } from "@/lib/media-agency-type";
+import {
+  normalizeMediaAgencyType,
+  normalizeMediaAgencyTypes,
+  primaryFromMediaTypes,
+} from "@/lib/media-agency-type";
 
 export async function POST(req) {
   try {
@@ -20,7 +24,12 @@ export async function POST(req) {
 
     const body = await req.json();
     const { agencyName, contactName, email, phone, website } = body;
-    const primaryMediaType = normalizeMediaAgencyType(body.primaryMediaType);
+    const mediaTypes = normalizeMediaAgencyTypes(
+      body.mediaTypes?.length ? body.mediaTypes : body.primaryMediaType
+    );
+    const primaryMediaType =
+      primaryFromMediaTypes(mediaTypes) ||
+      normalizeMediaAgencyType(body.primaryMediaType);
 
     if (!agencyName || !contactName || !email) {
       return NextResponse.json(
@@ -29,9 +38,9 @@ export async function POST(req) {
       );
     }
 
-    if (!primaryMediaType) {
+    if (!mediaTypes.length || !primaryMediaType) {
       return NextResponse.json(
-        { error: "Select your media type (TV, Radio, etc.)" },
+        { error: "Select at least one media type (TV, Radio, etc.)" },
         { status: 400 }
       );
     }
@@ -77,6 +86,10 @@ export async function POST(req) {
             // Keep existing type if already set; otherwise apply signup choice
             primaryMediaType:
               existingAgency.primaryMediaType || primaryMediaType,
+            mediaTypes:
+              existingAgency.mediaTypes?.length
+                ? existingAgency.mediaTypes
+                : mediaTypes,
             // Keep verified agencies verified; otherwise re-queue for admin review
             verificationStatus: nextStatus,
           },
@@ -90,6 +103,7 @@ export async function POST(req) {
             phone: phone || null,
             website: website || null,
             primaryMediaType,
+            mediaTypes,
             verificationStatus: "PENDING",
           },
         });

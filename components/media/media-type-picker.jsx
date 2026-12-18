@@ -10,7 +10,10 @@ import {
   Video,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MEDIA_AGENCY_TYPES } from "@/lib/media-agency-type";
+import {
+  MEDIA_AGENCY_TYPES,
+  normalizeMediaAgencyTypes,
+} from "@/lib/media-agency-type";
 
 const TYPE_ICONS = {
   TV: Tv,
@@ -23,10 +26,12 @@ const TYPE_ICONS = {
 
 /**
  * Shared media-vertical picker for signup, complete-profile, and type gate.
+ * Set `multiple` to allow selecting more than one vertical.
  */
 export function MediaTypePicker({
   value,
   onChange,
+  multiple = false,
   disabled = false,
   className,
   tone = "auth", // "auth" | "dashboard"
@@ -38,17 +43,33 @@ export function MediaTypePicker({
   const activeMuted =
     tone === "dashboard" ? "text-[#0055ff]/80" : "text-primary/80";
 
+  const selected = multiple ? normalizeMediaAgencyTypes(value) : [];
+
+  const isActive = (typeValue) =>
+    multiple ? selected.includes(typeValue) : value === typeValue;
+
+  const handleClick = (typeValue) => {
+    if (!multiple) {
+      onChange?.(typeValue);
+      return;
+    }
+    const next = selected.includes(typeValue)
+      ? selected.filter((t) => t !== typeValue)
+      : [...selected, typeValue];
+    onChange?.(next);
+  };
+
   return (
     <div className={cn("grid grid-cols-2 gap-2 sm:grid-cols-3", className)}>
       {MEDIA_AGENCY_TYPES.map((type) => {
         const Icon = TYPE_ICONS[type.value] || Building2;
-        const active = value === type.value;
+        const active = isActive(type.value);
         return (
           <button
             key={type.value}
             type="button"
             disabled={disabled}
-            onClick={() => onChange?.(type.value)}
+            onClick={() => handleClick(type.value)}
             aria-pressed={active}
             className={cn(
               "flex flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition disabled:opacity-60",

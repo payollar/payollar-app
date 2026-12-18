@@ -20,14 +20,20 @@ async function getSignedInCreator() {
 }
 
 async function isUsernameTaken(username, excludeUserId) {
-  const existing = await db.user.findFirst({
-    where: {
-      username,
-      ...(excludeUserId ? { NOT: { id: excludeUserId } } : {}),
-    },
-    select: { id: true },
-  });
-  return !!existing;
+  const [userHit, agencyHit] = await Promise.all([
+    db.user.findFirst({
+      where: {
+        username,
+        ...(excludeUserId ? { NOT: { id: excludeUserId } } : {}),
+      },
+      select: { id: true },
+    }),
+    db.mediaAgency.findFirst({
+      where: { username },
+      select: { id: true },
+    }),
+  ]);
+  return !!(userHit || agencyHit);
 }
 
 /** Live availability check for the settings input. */

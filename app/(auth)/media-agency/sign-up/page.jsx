@@ -27,7 +27,7 @@ import { MediaTypePicker } from "@/components/media/media-type-picker";
 import {
   clearStoredMediaAgencyType,
   mediaAgencyTypeMeta,
-  storeMediaAgencyType,
+  storeMediaAgencyTypes,
 } from "@/lib/media-agency-type";
 
 const fieldLabel =
@@ -45,7 +45,7 @@ export default function MediaAgencySignUpPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [website, setWebsite] = useState("");
-  const [primaryMediaType, setPrimaryMediaType] = useState("");
+  const [mediaTypes, setMediaTypes] = useState([]);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -56,6 +56,7 @@ export default function MediaAgencySignUpPage() {
   const passwordsMatch = password && confirmPassword && password === confirmPassword;
   const passwordMismatch = confirmPassword && password !== confirmPassword;
   const passwordLongEnough = password.length >= 8;
+  const primaryMediaType = mediaTypes[0] || "";
   const typeMeta = useMemo(
     () => mediaAgencyTypeMeta(primaryMediaType),
     [primaryMediaType]
@@ -65,9 +66,9 @@ export default function MediaAgencySignUpPage() {
     if (formError) setFormError("");
   };
 
-  const selectMediaType = (type) => {
-    setPrimaryMediaType(type);
-    storeMediaAgencyType(type);
+  const selectMediaTypes = (types) => {
+    setMediaTypes(types);
+    storeMediaAgencyTypes(types);
     clearError();
   };
 
@@ -75,8 +76,8 @@ export default function MediaAgencySignUpPage() {
     e.preventDefault();
     setFormError("");
 
-    if (!primaryMediaType) {
-      setFormError("Choose your media type (TV, Radio, etc.).");
+    if (!mediaTypes.length) {
+      setFormError("Choose at least one media type (TV, Radio, etc.).");
       return;
     }
 
@@ -113,7 +114,7 @@ export default function MediaAgencySignUpPage() {
         {
           onSuccess: async () => {
             toast.success("Account created — setting up your agency…");
-            storeMediaAgencyType(primaryMediaType);
+            storeMediaAgencyTypes(mediaTypes);
 
             // Brief pause so the session cookie is available for the register call
             await new Promise((resolve) => setTimeout(resolve, 400));
@@ -129,6 +130,7 @@ export default function MediaAgencySignUpPage() {
                   email: email.trim(),
                   phone: phone.trim(),
                   website: website.trim(),
+                  mediaTypes,
                   primaryMediaType,
                 }),
               });
@@ -236,12 +238,13 @@ export default function MediaAgencySignUpPage() {
                 What do you sell? <span className="text-red-500">*</span>
               </Label>
               <p className="text-xs leading-relaxed text-slate-500">
-                This locks your dashboard to one vertical — TV agencies won’t see
-                radio tools, and vice versa.
+                Select every vertical you sell — your dashboard tools match what
+                you pick (e.g. TV + Radio).
               </p>
               <MediaTypePicker
-                value={primaryMediaType}
-                onChange={selectMediaType}
+                multiple
+                value={mediaTypes}
+                onChange={selectMediaTypes}
                 disabled={isLoading}
                 tone="auth"
               />
@@ -527,13 +530,15 @@ export default function MediaAgencySignUpPage() {
           className="h-11 w-full rounded-xl border-slate-200 bg-white text-[15px] font-semibold text-slate-800 hover:bg-slate-50"
           onClick={async () => {
             try {
-              if (!primaryMediaType) {
-                setFormError("Choose your media type before continuing with Google.");
+              if (!mediaTypes.length) {
+                setFormError(
+                  "Choose at least one media type before continuing with Google."
+                );
                 return;
               }
               setIsLoading(true);
               setFormError("");
-              storeMediaAgencyType(primaryMediaType);
+              storeMediaAgencyTypes(mediaTypes);
               await signInWithGoogle("/verify-email?source=google&media_agency=true");
             } catch (error) {
               console.error("Google sign-in error:", error);

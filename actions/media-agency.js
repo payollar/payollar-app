@@ -368,6 +368,7 @@ export async function getActiveMediaListings(mediaType = null) {
         select: {
           id: true,
           agencyName: true,
+          username: true,
           verificationStatus: true,
         },
       },
@@ -506,6 +507,7 @@ export async function addMediaListing(agencyId, listingData) {
       where: { id: agencyId },
       select: {
         primaryMediaType: true,
+        mediaTypes: true,
         email: true,
         user: { select: { email: true } },
       },
@@ -518,11 +520,23 @@ export async function addMediaListing(agencyId, listingData) {
         {
           email: agency.user?.email,
           agencyEmail: agency.email,
+          mediaTypes: agency.mediaTypes,
         }
       )
     ) {
+      const { mediaAgencyTypesLabel, resolveAgencyMediaTypes } = await import(
+        "@/lib/media-agency-type"
+      );
+      const allowed = resolveAgencyMediaTypes({
+        email: agency.user?.email,
+        agencyEmail: agency.email,
+        primaryMediaType: agency.primaryMediaType,
+        mediaTypes: agency.mediaTypes,
+      });
       throw new Error(
-        `This agency is set up for ${String(agency.primaryMediaType).replaceAll("_", " ")} only`
+        `This agency is set up for ${mediaAgencyTypesLabel(
+          allowed.length ? allowed : agency.primaryMediaType
+        )} only`
       );
     }
 

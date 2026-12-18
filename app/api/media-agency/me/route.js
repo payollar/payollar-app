@@ -4,12 +4,14 @@ import { checkUser } from "@/lib/checkUser";
 import {
   effectiveAgencyMediaType,
   isMediaAgencyAdminEmail,
-  isValidMediaAgencyType,
   normalizeMediaAgencyType,
+  normalizeMediaAgencyTypes,
+  primaryFromMediaTypes,
+  resolveAgencyMediaTypes,
 } from "@/lib/media-agency-type";
 
 /**
- * GET /api/media-agency/me — current agency profile (incl. primaryMediaType)
+ * GET /api/media-agency/me — current agency profile (incl. mediaTypes)
  */
 export async function GET() {
   try {
@@ -26,6 +28,7 @@ export async function GET() {
         contactName: true,
         email: true,
         primaryMediaType: true,
+        mediaTypes: true,
         verificationStatus: true,
       },
     });
@@ -41,18 +44,32 @@ export async function GET() {
       isMediaAgencyAdminEmail(user.email) ||
       isMediaAgencyAdminEmail(agency.email);
 
+    const scopedMediaTypes = resolveAgencyMediaTypes({
+      email: user.email,
+      agencyEmail: agency.email,
+      primaryMediaType: agency.primaryMediaType,
+      mediaTypes: agency.mediaTypes,
+      isMediaAdmin,
+    });
+
     return NextResponse.json({
       success: true,
       agency: {
         ...agency,
         isMediaAdmin,
-        // null = all types (admin or unset)
+        // null = all types (admin) or multi-type / unset
         scopedMediaType: effectiveAgencyMediaType({
           email: user.email,
           agencyEmail: agency.email,
           primaryMediaType: agency.primaryMediaType,
+          mediaTypes: agency.mediaTypes,
           isMediaAdmin,
         }),
+        scopedMediaTypes: isMediaAdmin
+          ? null
+          : scopedMediaTypes.length
+            ? scopedMediaTypes
+            : null,
       },
     });
   } catch (error) {
@@ -65,7 +82,7 @@ export async function GET() {
 }
 
 /**
- * PATCH /api/media-agency/me — set primaryMediaType (for Google / legacy accounts)
+ * PATCH /api/media-agency/me — set mediaTypes (for Google / legacy accounts)
  */
 export async function PATCH(request) {
   try {
@@ -75,18 +92,23 @@ export async function PATCH(request) {
     }
 
     const body = await request.json();
-    const primaryMediaType = normalizeMediaAgencyType(body.primaryMediaType);
+    const mediaTypes = normalizeMediaAgencyTypes(
+      body.mediaTypes?.length ? body.mediaTypes : body.primaryMediaType
+    );
+    const primaryMediaType =
+      primaryFromMediaTypes(mediaTypes) ||
+      normalizeMediaAgencyType(body.primaryMediaType);
 
-    if (!primaryMediaType || !isValidMediaAgencyType(primaryMediaType)) {
+    if (!mediaTypes.length || !primaryMediaType) {
       return NextResponse.json(
-        { error: "Choose a valid media type" },
+        { error: "Choose at least one media type" },
         { status: 400 }
       );
     }
 
     const agency = await db.mediaAgency.findUnique({
       where: { userId: user.id },
-      select: { id: true, primaryMediaType: true },
+      select: { id: true, primaryMediaType: true, mediaTypes: true },
     });
 
     if (!agency) {
@@ -97,30 +119,39 @@ export async function PATCH(request) {
     }
 
     const isMediaAdmin = isMediaAgencyAdminEmail(user.email);
+    const hasExisting =
+      Boolean(agency.primaryMediaType) ||
+      (Array.isArray(agency.mediaTypes) && agency.mediaTypes.length > 0);
 
     // Allow first-time set; block changing once set (keeps vertical stable).
     // Media admins may leave type unset / change freely for multi-vertical QA.
-    if (
-      !isMediaAdmin &&
-      agency.primaryMediaType &&
-      agency.primaryMediaType !== primaryMediaType
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "Media type is already set for this agency. Contact support to change it.",
-        },
-        { status: 400 }
-      );
+    if (!isMediaAdmin && hasExisting) {
+      const existing = resolveAgencyMediaTypes({
+        primaryMediaType: agency.primaryMediaType,
+        mediaTypes: agency.mediaTypes,
+      });
+      const same =
+        existing.length === mediaTypes.length &&
+        existing.every((t, i) => t === mediaTypes[i]);
+      if (!same) {
+        return NextResponse.json(
+          {
+            error:
+              "Media type is already set for this agency. Contact support to change it.",
+          },
+          { status: 400 }
+        );
+      }
     }
 
     const updated = await db.mediaAgency.update({
       where: { id: agency.id },
-      data: { primaryMediaType },
+      data: { primaryMediaType, mediaTypes },
       select: {
         id: true,
         agencyName: true,
         primaryMediaType: true,
+        mediaTypes: true,
         verificationStatus: true,
       },
     });

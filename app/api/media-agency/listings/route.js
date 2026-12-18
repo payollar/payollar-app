@@ -7,6 +7,8 @@ import {
   agencyAllowsListingType,
   effectiveAgencyMediaType,
   isMediaAgencyAdminEmail,
+  mediaAgencyTypesLabel,
+  resolveAgencyMediaTypes,
 } from "@/lib/media-agency-type";
 
 export async function GET(request) {
@@ -23,6 +25,7 @@ export async function GET(request) {
         agencyName: true,
         email: true,
         primaryMediaType: true,
+        mediaTypes: true,
       },
     });
 
@@ -37,8 +40,18 @@ export async function GET(request) {
       email: user.email,
       agencyEmail: mediaAgency.email,
       primaryMediaType: mediaAgency.primaryMediaType,
+      mediaTypes: mediaAgency.mediaTypes,
       isMediaAdmin,
     });
+    const scopedMediaTypes = isMediaAdmin
+      ? null
+      : resolveAgencyMediaTypes({
+          email: user.email,
+          agencyEmail: mediaAgency.email,
+          primaryMediaType: mediaAgency.primaryMediaType,
+          mediaTypes: mediaAgency.mediaTypes,
+          isMediaAdmin,
+        });
 
     const listings = await db.mediaListing.findMany({
       where: { agencyId: mediaAgency.id },
@@ -56,8 +69,10 @@ export async function GET(request) {
         agencyName: mediaAgency.agencyName,
         email: mediaAgency.email,
         primaryMediaType: mediaAgency.primaryMediaType,
+        mediaTypes: mediaAgency.mediaTypes || [],
         isMediaAdmin,
         scopedMediaType,
+        scopedMediaTypes,
       },
     });
   } catch (error) {
@@ -159,13 +174,22 @@ export async function POST(req) {
       !agencyAllowsListingType(mediaAgency.primaryMediaType, listingType, {
         email: session.user.email,
         agencyEmail: mediaAgency.email,
+        mediaTypes: mediaAgency.mediaTypes,
       })
     ) {
+      const allowed = resolveAgencyMediaTypes({
+        email: session.user.email,
+        agencyEmail: mediaAgency.email,
+        primaryMediaType: mediaAgency.primaryMediaType,
+        mediaTypes: mediaAgency.mediaTypes,
+      });
       return NextResponse.json(
         {
-          error: `This agency is set up for ${String(
-            mediaAgency.primaryMediaType
-          ).replaceAll("_", " ")} only`,
+          error: `This agency is set up for ${mediaAgencyTypesLabel(
+            allowed.length
+              ? allowed
+              : mediaAgency.primaryMediaType
+          )} only`,
         },
         { status: 400 }
       );

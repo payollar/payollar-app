@@ -45,6 +45,7 @@ import {
   billboardStatusClass,
   withBillboardMarketplaceDemos,
 } from "@/lib/demo-billboard-marketplace";
+import { mediaAgencyProfilePath } from "@/lib/creator-profile-url";
 
 const CATEGORIES = [
   { id: "ALL", label: "All Media", icon: PanelTop },
@@ -175,8 +176,38 @@ function listingImage(listing) {
 }
 
 function ListingNameCover({ listing, className }) {
-  const meta = TYPE_META[listing.listingType] || TYPE_META.TV;
   const name = String(listing.name || "Media").trim() || "Media";
+  const [typed, setTyped] = useState("");
+  const [showCursor, setShowCursor] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timeoutId;
+    setTyped("");
+    setShowCursor(true);
+
+    const stepDelay = name.length > 18 ? 38 : 52;
+
+    const typeNext = (i) => {
+      if (cancelled) return;
+      setTyped(name.slice(0, i));
+      if (i >= name.length) {
+        timeoutId = setTimeout(() => {
+          if (!cancelled) setShowCursor(false);
+        }, 1400);
+        return;
+      }
+      timeoutId = setTimeout(() => typeNext(i + 1), stepDelay);
+    };
+
+    timeoutId = setTimeout(() => typeNext(1), 280);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [name]);
+
   return (
     <div
       className={cn(
@@ -200,11 +231,14 @@ function ListingNameCover({ listing, className }) {
           backgroundSize: "28px 28px",
         }}
       />
-      <p className="relative text-[10px] font-semibold uppercase tracking-[0.22em] text-white/45">
-        {meta.label}
-      </p>
-      <p className="relative mt-2.5 line-clamp-3 max-w-[16rem] text-xl font-semibold tracking-tight text-white sm:text-2xl">
-        {name}
+      <p className="relative line-clamp-3 max-w-[16rem] text-xl font-semibold tracking-tight text-white sm:text-2xl">
+        <span>{typed}</span>
+        {showCursor ? (
+          <span
+            className="ml-0.5 inline-block h-[0.9em] w-[2px] translate-y-[0.08em] animate-pulse bg-white align-baseline"
+            aria-hidden
+          />
+        ) : null}
       </p>
     </div>
   );
@@ -267,7 +301,7 @@ function ListingCard({ listing, favorited, onToggleFavorite }) {
 
         {listing.agency?.id && listing.agency?.agencyName ? (
           <Link
-            href={`/media-agencies/${listing.agency.id}`}
+            href={mediaAgencyProfilePath(listing.agency)}
             className="mt-1 block truncate text-xs font-medium text-[#0055ff] hover:underline"
             onClick={(e) => e.stopPropagation()}
           >

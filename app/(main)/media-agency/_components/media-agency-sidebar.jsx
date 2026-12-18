@@ -94,10 +94,17 @@ export function MediaAgencySidebar({ flexEnabled = false }) {
         const data = await res.json().catch(() => ({}));
         if (cancelled || !res.ok || !data.success) return;
         const agency = data.agency || {};
-        const opts = { isMediaAdmin: agency.isMediaAdmin };
+        const opts = {
+          isMediaAdmin: agency.isMediaAdmin,
+          mediaTypes: agency.mediaTypes || agency.scopedMediaTypes,
+        };
         const scoped = agency.scopedMediaType ?? agency.primaryMediaType;
-        setShowSmartRateCard(agencyUsesSmartRateCard(scoped, opts));
-        setShowCustomPackages(agencyUsesCustomPackages(scoped, opts));
+        setShowSmartRateCard(
+          agencyUsesSmartRateCard(agency.primaryMediaType ?? scoped, opts)
+        );
+        setShowCustomPackages(
+          agencyUsesCustomPackages(agency.primaryMediaType ?? scoped, opts)
+        );
       } catch {
         /* keep default visible until we know */
       }

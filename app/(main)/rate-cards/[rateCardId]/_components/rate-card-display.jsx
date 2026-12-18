@@ -851,7 +851,11 @@ export function RateCardDisplay({
                 <h1 className="mt-2.5 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
                   {agencyId ? (
                     <Link
-                      href={`/media-agencies/${agencyId}`}
+                      href={
+                        agency?.username
+                          ? `/${agency.username}`
+                          : `/media-agencies/${agencyId}`
+                      }
                       className="hover:text-[#0055ff]"
                     >
                       {agencyName}
@@ -907,7 +911,13 @@ export function RateCardDisplay({
                 variant="outline"
                 className="h-10 shrink-0 rounded-full border-slate-200 px-4 text-xs font-semibold"
               >
-                <Link href={`/media-agencies/${agencyId}`}>
+                <Link
+                  href={
+                    agency?.username
+                      ? `/${agency.username}`
+                      : `/media-agencies/${agencyId}`
+                  }
+                >
                   Full media profile
                   <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
                 </Link>

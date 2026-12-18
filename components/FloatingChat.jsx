@@ -10,18 +10,20 @@ import {
   isToolOrDynamicToolUIPart,
 } from "ai";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sparkles,
   Send,
   X,
+  Maximize2,
   Minimize2,
   Loader2,
   MessageCircle,
   Compass,
   BookOpen,
-  ArrowRight,
   Check,
+  BarChart3,
+  ListTree,
+  PencilLine,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { toast } from "sonner";
@@ -36,11 +38,28 @@ const FOLLOW_UPS_GUIDE = [
   "Check my card and suggest one fix",
 ];
 
+const CHIP_ICONS = {
+  compass: Compass,
+  sparkles: Sparkles,
+  chart: BarChart3,
+  list: ListTree,
+  book: BookOpen,
+  edit: PencilLine,
+};
+
+function ChipIcon({ name, className }) {
+  const Icon = CHIP_ICONS[name] || Sparkles;
+  return <Icon className={className} strokeWidth={1.9} />;
+}
+
 function getBusyLabel(messages, isGuideMode) {
-  const last = [...(messages || [])].reverse().find((m) => m.role === "assistant");
+  const last = [...(messages || [])]
+    .reverse()
+    .find((m) => m.role === "assistant");
   for (const part of last?.parts || []) {
     if (!isToolOrDynamicToolUIPart(part)) continue;
-    if (part.state === "output-available" || part.state === "output-error") continue;
+    if (part.state === "output-available" || part.state === "output-error")
+      continue;
     const name = String(getToolOrDynamicToolName(part) || "");
     if (name === "get_rate_card_snapshot") return "Reading your rate card…";
     if (name === "propose_rate_card_edits") return "Preparing proposed edits…";
@@ -89,8 +108,11 @@ export function FloatingChat() {
   const { rateCardId, notifyRateCardEdited } = usePayollarAi();
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [isEnlarged, setIsEnlarged] = useState(false);
   const [applyingProposalId, setApplyingProposalId] = useState(null);
-  const [appliedProposalIds, setAppliedProposalIds] = useState(() => new Set());
+  const [appliedProposalIds, setAppliedProposalIds] = useState(
+    () => new Set()
+  );
   const [dismissedProposalIds, setDismissedProposalIds] = useState(
     () => new Set()
   );
@@ -145,7 +167,7 @@ export function FloatingChat() {
       });
     });
     return () => cancelAnimationFrame(id);
-  }, [isOpen, isMinimized]);
+  }, [isOpen, isMinimized, isEnlarged]);
 
   const beginDrag = (event) => {
     if (event.button !== 0) return;
@@ -243,6 +265,7 @@ export function FloatingChat() {
 
   const isBusy = status === "in_progress" || status === "submitted";
   const busyLabel = getBusyLabel(messages, isGuideMode);
+  const hasConversation = messages.length > 0;
 
   const pendingProposals = extractPendingProposals(messages).filter(
     (p) =>
@@ -286,6 +309,15 @@ export function FloatingChat() {
     sendMessage({ text: text.trim() });
   };
 
+  const runChip = (chip) => {
+    if (!chip) return;
+    if (chip.needsRateCard && !rateCardId) {
+      ask(chip.fallbackPrompt || chip.prompt);
+      return;
+    }
+    ask(chip.prompt);
+  };
+
   const applyProposal = async (proposal) => {
     if (!proposal?.rateCardId || !proposal.actions?.length) return;
     setApplyingProposalId(proposal.toolCallId);
@@ -326,24 +358,23 @@ export function FloatingChat() {
     didDragRef.current = false;
     setPosition(null);
     setIsMinimized(false);
+    setIsEnlarged(false);
     setIsOpen(false);
   };
 
   if (!isOpen) {
     return (
-      <div
-        className="fixed bottom-6 right-6 z-[60]"
-        data-floating-chat
-      >
+      <div className="fixed bottom-6 right-6 z-[60]" data-floating-chat>
         <button
           type="button"
           onClick={() => {
             setPosition(null);
             setIsOpen(true);
             setIsMinimized(false);
+            setIsEnlarged(false);
           }}
           className={cn(
-            "flex h-14 items-center justify-center rounded-full bg-[#0055ff] text-white shadow-lg shadow-[#0055ff]/25 transition hover:scale-105 hover:bg-[#0046d4]",
+            "flex h-14 items-center justify-center rounded-full bg-[#0055ff] text-white shadow-lg shadow-[#0055ff]/30 transition hover:scale-105 hover:bg-[#0046d4]",
             isGuideMode ? "w-auto gap-2 px-4" : "w-14"
           )}
           aria-label={fabLabel}
@@ -361,11 +392,18 @@ export function FloatingChat() {
     );
   }
 
+  const chips = Array.isArray(chatContext.suggestionChips)
+    ? chatContext.suggestionChips.slice(0, 4)
+    : [];
+
   return (
     <div
       ref={shellRef}
       className={cn(
-        "fixed z-[60] w-[calc(100vw-2rem)] max-w-[460px] sm:w-[460px]",
+        "fixed z-[60] w-[calc(100vw-2rem)] transition-[max-width] duration-200",
+        isEnlarged
+          ? "max-w-[560px] sm:w-[560px]"
+          : "max-w-[420px] sm:w-[420px]",
         !position && "bottom-4 right-4 sm:bottom-6 sm:right-6"
       )}
       style={shellStyle}
@@ -374,393 +412,370 @@ export function FloatingChat() {
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
     >
-      <div className="flex h-[min(560px,85vh)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl shadow-slate-900/15">
-        {/* Header — forced light; drag from here */}
+      <div
+        className={cn(
+          "relative flex flex-col overflow-hidden rounded-[28px] border-[3px] border-white bg-white text-slate-900 shadow-[0_24px_64px_rgba(15,23,42,0.18)]",
+          "animate-in fade-in zoom-in-95 duration-200",
+          isEnlarged ? "h-[min(760px,90vh)]" : "h-[min(620px,88vh)]"
+        )}
+      >
+        {/* Soft atmosphere */}
         <div
-          className="flex cursor-grab items-center justify-between border-b border-slate-100 bg-white px-4 py-3 active:cursor-grabbing"
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_80%_at_10%_0%,rgba(0,85,255,0.14),transparent_42%),radial-gradient(90%_70%_at_100%_20%,rgba(56,189,248,0.16),transparent_45%),radial-gradient(80%_60%_at_50%_100%,rgba(165,180,252,0.18),transparent_50%),linear-gradient(180deg,#f7f9ff_0%,#eef3ff_48%,#f8fafc_100%)]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -left-10 top-24 h-40 w-40 rounded-full bg-[#0055ff]/10 blur-3xl motion-safe:animate-pulse"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-8 bottom-28 h-36 w-36 rounded-full bg-sky-300/20 blur-3xl"
+        />
+
+        {/* Header */}
+        <div
+          className="relative z-10 flex cursor-grab items-center justify-between px-4 pb-2 pt-4 active:cursor-grabbing"
           onPointerDown={beginDrag}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#eef2ff]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-950 text-white shadow-sm">
               {isGuideMode ? (
-                <Compass className="h-4 w-4 text-[#0055ff]" />
+                <Compass className="h-4.5 w-4.5" />
               ) : (
-                <Sparkles className="h-4 w-4 text-[#0055ff]" />
+                <Sparkles className="h-4.5 w-4.5" />
               )}
             </div>
             <div className="min-w-0">
-              <h3 className="truncate text-sm font-semibold text-slate-950">
-                Payollar AI
+              <h3 className="truncate text-[13px] font-bold tracking-[0.04em] text-slate-950">
+                PAYOLLAR AI
               </h3>
               <p className="truncate text-[11px] text-slate-500">
                 {isBusy ? "Typing…" : chatContext.headerSubtitle}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-0.5">
+          <div className="flex items-center gap-1.5">
+            <span className="hidden items-center gap-1 rounded-full border border-[#0055ff]/15 bg-white/70 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#0055ff] backdrop-blur sm:inline-flex">
+              <Sparkles className="h-3 w-3" />
+              {chatContext.badge || (isGuideMode ? "Guide" : "AI")}
+            </span>
             <button
               type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-              onClick={() => setIsMinimized(!isMinimized)}
-              aria-label={isMinimized ? "Expand" : "Minimize"}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/70 text-slate-400 backdrop-blur transition hover:bg-white hover:text-slate-700"
+              onClick={() => {
+                if (isMinimized) {
+                  setIsMinimized(false);
+                  return;
+                }
+                setIsEnlarged((prev) => !prev);
+              }}
+              aria-label={
+                isMinimized
+                  ? "Expand"
+                  : isEnlarged
+                    ? "Shrink panel"
+                    : "Enlarge panel"
+              }
             >
-              <Minimize2 className="h-4 w-4" />
+              {isMinimized || !isEnlarged ? (
+                <Maximize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Minimize2 className="h-3.5 w-3.5" />
+              )}
             </button>
             <button
               type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/70 text-slate-400 backdrop-blur transition hover:bg-white hover:text-slate-700"
               onClick={closeChat}
               aria-label="Close"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
         {!isMinimized && (
           <>
-            <div className="scrollbar-hide flex-1 space-y-3 overflow-y-auto bg-[#fafbfd] px-3.5 py-4">
-              {messages.length === 0 && (
-                <div className="space-y-4">
-                  <div className="rounded-2xl border border-slate-100 bg-white px-4 py-4 text-center shadow-sm">
-                    <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#eef2ff]">
-                      {isGuideMode ? (
-                        <Compass className="h-5 w-5 text-[#0055ff]" />
-                      ) : (
-                        <Sparkles className="h-5 w-5 text-[#0055ff]" />
-                      )}
-                    </div>
-                    {chatContext.welcomeTitle ? (
-                      <p className="text-sm font-semibold text-slate-950">
-                        {chatContext.welcomeTitle}
+            <div className="relative z-10 flex-1 overflow-y-auto px-4 pb-2 pt-1 scrollbar-hide">
+              {!hasConversation ? (
+                <div className="flex min-h-full flex-col justify-center py-6">
+                  <div className="mx-auto max-w-[320px] text-center">
+                    {chatContext.eyebrow ? (
+                      <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+                        {chatContext.eyebrow}
                       </p>
                     ) : null}
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                      {chatContext.welcome}
-                    </p>
-                    {isGuideMode ? (
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            ask(
-                              "Show me exactly how to edit time segments (⋯ on Time Class / Segment → Edit segments…) and how to change a price cell."
-                            )
-                          }
-                          className="rounded-xl border border-slate-200 bg-[#fafbfd] px-2.5 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-[#bfd4ff] hover:bg-[#f5f8ff] disabled:opacity-60"
-                        >
-                          Show me how
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy || !rateCardId}
-                          onClick={() =>
-                            ask(
-                              rateCardId
-                                ? "Look at my rate card snapshot and propose one useful edit I can approve (rename a bad segment or fill an empty price if obvious from context)."
-                                : "I want you to edit for me — remind me to select a station first."
-                            )
-                          }
-                          className="rounded-xl border border-[#bfd4ff] bg-[#eef2ff] px-2.5 py-2 text-[11px] font-semibold text-[#0055ff] transition hover:bg-[#e0e9ff] disabled:opacity-60"
-                        >
-                          Edit for me
-                        </button>
-                      </div>
+                    <h2 className="text-balance text-[1.65rem] font-semibold leading-[1.15] tracking-tight text-slate-950 [font-family:var(--font-heading)] sm:text-[1.85rem]">
+                      {chatContext.greeting || "How can I help you"}{" "}
+                      <span className="text-[#0055ff]">
+                        {chatContext.greetingAccent || "today?"}
+                      </span>
+                    </h2>
+                    {chatContext.welcome ? (
+                      <p className="mx-auto mt-3 max-w-[280px] text-[13px] leading-relaxed text-slate-500">
+                        {chatContext.welcome}
+                      </p>
                     ) : null}
                   </div>
 
-                  {Array.isArray(chatContext.guideSteps) &&
-                  chatContext.guideSteps.length ? (
-                    <div className="rounded-2xl border border-[#bfd4ff] bg-white p-3.5 shadow-sm">
-                      <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-[#0055ff]">
-                        Editing checklist
-                      </p>
-                      <ol className="space-y-1">
-                        {chatContext.guideSteps.slice(0, 5).map((step, i) => (
-                          <li key={step}>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                ask(
-                                  `Help me with step ${i + 1}: ${step}. Explain where to click and what to fill in.`
-                                )
-                              }
-                              className="flex w-full items-start gap-2.5 rounded-xl px-2 py-1.5 text-left text-xs text-slate-700 transition hover:bg-[#f5f8ff] disabled:opacity-60"
-                            >
-                              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eef2ff] text-[10px] font-bold text-[#0055ff]">
-                                {i + 1}
-                              </span>
-                              <span className="leading-snug">{step}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ol>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() =>
-                          ask(
-                            rateCardId
-                              ? "Look at my rate card snapshot and tell me the quickest useful edits to make next, then offer to apply one concrete change if I want."
-                              : "Walk me through editing this rate card with exact clicks: segments via ⋯ on Time Class / Segment, Days, prices, Add rate row, Publish."
-                          )
-                        }
-                        className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#0055ff] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0046d4] disabled:opacity-60"
-                      >
-                        {rateCardId ? "Suggest edits for this card" : "Guide me through editing"}
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ) : null}
-
-                  <div className="space-y-1.5">
-                    <p className="px-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                      {isGuideMode ? "Ask about" : "Quick questions"}
-                    </p>
-                    <div className="flex flex-col gap-1.5">
-                      {chatContext.quickQuestions.slice(0, 5).map((question) => (
-                        <button
-                          key={question}
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => {
-                            if (
-                              /open the full agency get-started guide|full get-started guide/i.test(
-                                question
-                              ) &&
-                              chatContext.guideHref
-                            ) {
-                              ask(
-                                `Where is the full agency get-started guide? Please point me to ${chatContext.guideHref} and summarize the Smart rate card section.`
-                              );
-                              return;
-                            }
-                            ask(question);
-                          }}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-xs font-medium text-slate-700 shadow-sm transition hover:border-[#bfd4ff] hover:bg-[#f5f8ff] hover:text-slate-950 disabled:opacity-60"
-                        >
-                          {question}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {chatContext.guideHref ? (
-                    <Link
-                      href={chatContext.guideHref}
-                      className="inline-flex items-center gap-1.5 px-0.5 text-xs font-medium text-[#0055ff] hover:underline"
-                    >
-                      <BookOpen className="h-3.5 w-3.5" />
-                      Written get-started guide
-                    </Link>
-                  ) : null}
-                </div>
-              )}
-
-              {messages.map((message, index) => {
-                const messageText = message.parts
-                  .filter((part) => part.type === "text")
-                  .map((part) => part.text)
-                  .join("");
-                const isUser = message.role === "user";
-                const isLastAssistant =
-                  !isUser &&
-                  index === messages.length - 1 &&
-                  !isBusy;
-
-                return (
-                  <div key={message.id} className="space-y-2">
-                    <div
-                      className={cn(
-                        "flex",
-                        isUser ? "justify-end" : "justify-start"
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          "max-w-[88%] px-3.5 py-2.5 text-sm leading-relaxed",
-                          isUser
-                            ? "rounded-2xl rounded-br-md bg-[#0055ff] text-white"
-                            : "rounded-2xl rounded-bl-md border border-slate-100 bg-white text-slate-800 shadow-sm"
-                        )}
-                      >
-                        {!isUser ? (
-                          <div className="mb-1.5 flex items-center gap-1.5">
-                            {isGuideMode ? (
-                              <Compass className="h-3 w-3 text-[#0055ff]" />
-                            ) : (
-                              <Sparkles className="h-3 w-3 text-[#0055ff]" />
-                            )}
-                            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                              {isGuideMode ? "Guide" : "AI"}
-                            </span>
-                          </div>
-                        ) : null}
-                        {isUser ? (
-                          <div className="whitespace-pre-wrap text-[13px]">
-                            {messageText}
-                          </div>
-                        ) : (
-                          <ReactMarkdown
-                            components={{
-                              p: ({ children }) => (
-                                <p className="mb-2 text-[13px] text-slate-700 last:mb-0">
-                                  {children}
-                                </p>
-                              ),
-                              h1: ({ children }) => (
-                                <p className="mb-2 text-sm font-semibold text-slate-950">
-                                  {children}
-                                </p>
-                              ),
-                              h2: ({ children }) => (
-                                <p className="mb-2 text-sm font-semibold text-slate-950">
-                                  {children}
-                                </p>
-                              ),
-                              h3: ({ children }) => (
-                                <p className="mb-1.5 text-[13px] font-semibold text-slate-950">
-                                  {children}
-                                </p>
-                              ),
-                              ul: ({ children }) => (
-                                <ul className="mb-2 list-disc space-y-1 pl-4 text-[13px] text-slate-700 last:mb-0">
-                                  {children}
-                                </ul>
-                              ),
-                              ol: ({ children }) => (
-                                <ol className="mb-2 list-decimal space-y-1 pl-4 text-[13px] text-slate-700 last:mb-0">
-                                  {children}
-                                </ol>
-                              ),
-                              li: ({ children }) => (
-                                <li className="leading-snug">{children}</li>
-                              ),
-                              code: ({ children }) => (
-                                <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px] text-slate-800">
-                                  {children}
-                                </code>
-                              ),
-                              strong: ({ children }) => (
-                                <strong className="font-semibold text-slate-950">
-                                  {children}
-                                </strong>
-                              ),
-                              a: ({ href, children }) => (
-                                <a
-                                  href={href}
-                                  className="font-medium text-[#0055ff] underline underline-offset-2"
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  {children}
-                                </a>
-                              ),
-                            }}
-                          >
-                            {messageText}
-                          </ReactMarkdown>
-                        )}
-                      </div>
-                    </div>
-
-                    {isLastAssistant && isGuideMode ? (
-                      <div className="flex flex-wrap gap-1.5 pl-0.5">
-                        {FOLLOW_UPS_GUIDE.map((q) => (
+                  {chips.length ? (
+                    <div className="mx-auto mt-7 grid w-full max-w-[340px] grid-cols-2 gap-2.5">
+                      {chips.map((chip, index) => (
                           <button
-                            key={q}
+                            key={chip.id}
                             type="button"
                             disabled={isBusy}
-                            onClick={() => ask(q)}
-                            className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 shadow-sm transition hover:border-[#bfd4ff] hover:bg-[#f5f8ff] hover:text-[#0055ff] disabled:opacity-60"
+                            onClick={() => runChip(chip)}
+                            style={{ animationDelay: `${80 + index * 60}ms` }}
+                            className={cn(
+                              "group flex items-center gap-2.5 rounded-2xl border border-white/80 bg-white/75 px-3 py-3 text-left shadow-[0_8px_24px_rgba(15,23,42,0.04)] backdrop-blur transition",
+                              "hover:border-[#bfd4ff] hover:bg-white hover:shadow-[0_10px_28px_rgba(0,85,255,0.08)]",
+                              "animate-in fade-in slide-in-from-bottom-2 fill-mode-both duration-300",
+                              "disabled:opacity-60"
+                            )}
                           >
-                            {q}
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#eef2ff] text-[#0055ff] transition group-hover:bg-[#0055ff] group-hover:text-white">
+                              <ChipIcon name={chip.icon} className="h-3.5 w-3.5" />
+                            </span>
+                            <span className="text-[12px] font-semibold leading-snug text-slate-800">
+                              {chip.label}
+                            </span>
                           </button>
                         ))}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-
-              {pendingProposals.map((proposal) => (
-                <div
-                  key={proposal.toolCallId}
-                  className="rounded-2xl border border-[#bfd4ff] bg-white p-3.5 shadow-sm"
-                >
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0055ff]">
-                    Proposed edits — approve to apply
-                  </p>
-                  <p className="mt-1 text-sm font-medium text-slate-900">
-                    {proposal.summary}
-                  </p>
-                  <ul className="mt-2 space-y-1">
-                    {(proposal.lines || []).map((line) => (
-                      <li
-                        key={line}
-                        className="flex items-start gap-2 text-xs text-slate-600"
-                      >
-                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#0055ff]" />
-                        <span>{line}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {proposal.warnings?.length ? (
-                    <p className="mt-2 text-[11px] text-amber-700">
-                      {proposal.warnings.join(" · ")}
-                    </p>
+                    </div>
                   ) : null}
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      disabled={applyingProposalId === proposal.toolCallId}
-                      onClick={() => applyProposal(proposal)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0055ff] px-3 py-2 text-xs font-semibold text-white hover:bg-[#0046d4] disabled:opacity-60"
-                    >
-                      {applyingProposalId === proposal.toolCallId ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Check className="h-3.5 w-3.5" />
-                      )}
-                      Apply to rate card
-                    </button>
-                    <button
-                      type="button"
-                      disabled={applyingProposalId === proposal.toolCallId}
-                      onClick={() =>
-                        setDismissedProposalIds((prev) =>
-                          new Set(prev).add(proposal.toolCallId)
-                        )
-                      }
-                      className="rounded-full border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                </div>
-              ))}
 
-              {isBusy ? (
-                <div className="flex justify-start">
-                  <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-md border border-slate-100 bg-white px-3.5 py-2.5 shadow-sm">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0055ff]" />
-                    <span className="text-xs text-slate-500">{busyLabel}</span>
-                  </div>
+                  {chatContext.guideHref ? (
+                    <div className="mt-5 text-center">
+                      <Link
+                        href={chatContext.guideHref}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 transition hover:text-[#0055ff]"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                        Written get-started guide
+                      </Link>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-              <div ref={messagesEndRef} />
+              ) : (
+                <div className="space-y-3 py-2">
+                  {messages.map((message, index) => {
+                    const messageText = message.parts
+                      .filter((part) => part.type === "text")
+                      .map((part) => part.text)
+                      .join("");
+                    const isUser = message.role === "user";
+                    const isLastAssistant =
+                      !isUser && index === messages.length - 1 && !isBusy;
+
+                    return (
+                      <div key={message.id} className="space-y-2">
+                        <div
+                          className={cn(
+                            "flex",
+                            isUser ? "justify-end" : "justify-start"
+                          )}
+                        >
+                          <div
+                            className={cn(
+                              "max-w-[88%] px-3.5 py-2.5 text-sm leading-relaxed",
+                              isUser
+                                ? "rounded-2xl rounded-br-md bg-[#0055ff] text-white shadow-sm shadow-[#0055ff]/20"
+                                : "rounded-2xl rounded-bl-md border border-white/80 bg-white/85 text-slate-800 shadow-sm backdrop-blur"
+                            )}
+                          >
+                            {!isUser ? (
+                              <div className="mb-1.5 flex items-center gap-1.5">
+                                {isGuideMode ? (
+                                  <Compass className="h-3 w-3 text-[#0055ff]" />
+                                ) : (
+                                  <Sparkles className="h-3 w-3 text-[#0055ff]" />
+                                )}
+                                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                  {isGuideMode ? "Guide" : "AI"}
+                                </span>
+                              </div>
+                            ) : null}
+                            {isUser ? (
+                              <div className="whitespace-pre-wrap text-[13px]">
+                                {messageText}
+                              </div>
+                            ) : (
+                              <ReactMarkdown
+                                components={{
+                                  p: ({ children }) => (
+                                    <p className="mb-2 text-[13px] text-slate-700 last:mb-0">
+                                      {children}
+                                    </p>
+                                  ),
+                                  h1: ({ children }) => (
+                                    <p className="mb-2 text-sm font-semibold text-slate-950">
+                                      {children}
+                                    </p>
+                                  ),
+                                  h2: ({ children }) => (
+                                    <p className="mb-2 text-sm font-semibold text-slate-950">
+                                      {children}
+                                    </p>
+                                  ),
+                                  h3: ({ children }) => (
+                                    <p className="mb-1.5 text-[13px] font-semibold text-slate-950">
+                                      {children}
+                                    </p>
+                                  ),
+                                  ul: ({ children }) => (
+                                    <ul className="mb-2 list-disc space-y-1 pl-4 text-[13px] text-slate-700 last:mb-0">
+                                      {children}
+                                    </ul>
+                                  ),
+                                  ol: ({ children }) => (
+                                    <ol className="mb-2 list-decimal space-y-1 pl-4 text-[13px] text-slate-700 last:mb-0">
+                                      {children}
+                                    </ol>
+                                  ),
+                                  li: ({ children }) => (
+                                    <li className="leading-snug">{children}</li>
+                                  ),
+                                  code: ({ children }) => (
+                                    <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px] text-slate-800">
+                                      {children}
+                                    </code>
+                                  ),
+                                  strong: ({ children }) => (
+                                    <strong className="font-semibold text-slate-950">
+                                      {children}
+                                    </strong>
+                                  ),
+                                  a: ({ href, children }) => (
+                                    <a
+                                      href={href}
+                                      className="font-medium text-[#0055ff] underline underline-offset-2"
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                    >
+                                      {children}
+                                    </a>
+                                  ),
+                                }}
+                              >
+                                {messageText}
+                              </ReactMarkdown>
+                            )}
+                          </div>
+                        </div>
+
+                        {isLastAssistant && isGuideMode ? (
+                          <div className="flex flex-wrap gap-1.5 pl-0.5">
+                            {FOLLOW_UPS_GUIDE.map((q) => (
+                              <button
+                                key={q}
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => ask(q)}
+                                className="rounded-full border border-white/80 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-slate-600 shadow-sm backdrop-blur transition hover:border-[#bfd4ff] hover:bg-white hover:text-[#0055ff] disabled:opacity-60"
+                              >
+                                {q}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+
+                  {pendingProposals.map((proposal) => (
+                    <div
+                      key={proposal.toolCallId}
+                      className="rounded-2xl border border-[#bfd4ff] bg-white/90 p-3.5 shadow-sm backdrop-blur"
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0055ff]">
+                        Proposed edits — approve to apply
+                      </p>
+                      <p className="mt-1 text-sm font-medium text-slate-900">
+                        {proposal.summary}
+                      </p>
+                      <ul className="mt-2 space-y-1">
+                        {(proposal.lines || []).map((line) => (
+                          <li
+                            key={line}
+                            className="flex items-start gap-2 text-xs text-slate-600"
+                          >
+                            <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#0055ff]" />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {proposal.warnings?.length ? (
+                        <p className="mt-2 text-[11px] text-amber-700">
+                          {proposal.warnings.join(" · ")}
+                        </p>
+                      ) : null}
+                      <div className="mt-3 flex gap-2">
+                        <button
+                          type="button"
+                          disabled={applyingProposalId === proposal.toolCallId}
+                          onClick={() => applyProposal(proposal)}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0055ff] px-3 py-2 text-xs font-semibold text-white hover:bg-[#0046d4] disabled:opacity-60"
+                        >
+                          {applyingProposalId === proposal.toolCallId ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Check className="h-3.5 w-3.5" />
+                          )}
+                          Apply to rate card
+                        </button>
+                        <button
+                          type="button"
+                          disabled={applyingProposalId === proposal.toolCallId}
+                          onClick={() =>
+                            setDismissedProposalIds((prev) =>
+                              new Set(prev).add(proposal.toolCallId)
+                            )
+                          }
+                          className="rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+
+                  {isBusy ? (
+                    <div className="flex justify-start">
+                      <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-md border border-white/80 bg-white/85 px-3.5 py-2.5 shadow-sm backdrop-blur">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0055ff]" />
+                        <span className="text-xs text-slate-500">
+                          {busyLabel}
+                        </span>
+                      </div>
+                    </div>
+                  ) : null}
+                  <div ref={messagesEndRef} />
+                </div>
+              )}
             </div>
 
-            <div className="border-t border-slate-100 bg-white px-3 py-3">
-              <form onSubmit={handleSubmit} className="flex items-center gap-2">
-                <Input
+            {/* Composer */}
+            <div className="relative z-10 px-3.5 pb-3.5 pt-1">
+              <form
+                onSubmit={handleSubmit}
+                className="flex items-center gap-1 rounded-full border border-white/90 bg-white/90 p-1.5 shadow-[0_10px_30px_rgba(15,23,42,0.08)] backdrop-blur"
+              >
+                <span className="ml-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-300">
+                  {isGuideMode ? (
+                    <Compass className="h-4 w-4" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
+                </span>
+                <div className="mx-0.5 h-5 w-px shrink-0 bg-slate-200" />
+                <input
                   ref={inputRef}
                   name="message"
                   placeholder={chatContext.placeholder}
                   disabled={isBusy}
-                  className="h-10 min-h-[40px] flex-1 rounded-full border-slate-200 bg-[#fafbfd] text-sm text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:border-[#0055ff] focus-visible:ring-[#0055ff]/20"
+                  className="h-10 min-w-0 flex-1 bg-transparent px-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 disabled:opacity-60"
                   autoComplete="off"
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
@@ -779,7 +794,7 @@ export function FloatingChat() {
                   type="submit"
                   size="icon"
                   disabled={isBusy}
-                  className="h-10 w-10 shrink-0 rounded-full bg-[#0055ff] text-white hover:bg-[#0046d4]"
+                  className="h-10 w-10 shrink-0 rounded-full bg-[#0055ff] text-white shadow-md shadow-[#0055ff]/25 hover:bg-[#0046d4]"
                 >
                   {isBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

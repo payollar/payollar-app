@@ -15,6 +15,7 @@ import {
   Plus,
   TrendingUp,
 } from "lucide-react";
+import { mediaAgencyTypesLabel } from "@/lib/media-agency-type";
 
 function money(value) {
   if (value == null) return null;
@@ -174,6 +175,7 @@ export function MediaAgencyOverview({
   agencyName,
   contactName,
   primaryMediaType = null,
+  mediaTypes = [],
   isMediaAdmin = false,
   showSmartRateCard = true,
   showCustomPackages = true,
@@ -191,9 +193,11 @@ export function MediaAgencyOverview({
   );
   const typeLabel = isMediaAdmin
     ? "All media"
-    : primaryMediaType
-      ? String(primaryMediaType).replaceAll("_", " ")
-      : null;
+    : mediaTypes?.length
+      ? mediaAgencyTypesLabel(mediaTypes)
+      : primaryMediaType
+        ? String(primaryMediaType).replaceAll("_", " ")
+        : null;
 
   return (
     <div className="-m-3 min-h-full w-full min-w-0 !max-w-none bg-[#f4f6fb] p-3 text-slate-900 md:-m-6 md:p-5">

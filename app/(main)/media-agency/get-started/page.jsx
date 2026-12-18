@@ -4,7 +4,6 @@ import { db } from "@/lib/prisma";
 import {
   agencyUsesCustomPackages,
   agencyUsesSmartRateCard,
-  effectiveAgencyMediaType,
   isMediaAgencyAdminEmail,
 } from "@/lib/media-agency-type";
 import { GetStartedGuide } from "./_components/get-started-guide";
@@ -23,23 +22,26 @@ export default async function MediaAgencyGetStartedPage() {
 
   const agency = await db.mediaAgency.findUnique({
     where: { userId: user.id },
-    select: { email: true, primaryMediaType: true },
+    select: { email: true, primaryMediaType: true, mediaTypes: true },
   });
   const isMediaAdmin =
     isMediaAgencyAdminEmail(user.email) ||
     isMediaAgencyAdminEmail(agency?.email);
-  const scopedMediaType = effectiveAgencyMediaType({
+  const typeOpts = {
     email: user.email,
     agencyEmail: agency?.email,
     primaryMediaType: agency?.primaryMediaType,
+    mediaTypes: agency?.mediaTypes,
     isMediaAdmin,
-  });
-  const showSmartRateCard = agencyUsesSmartRateCard(scopedMediaType, {
-    isMediaAdmin,
-  });
-  const showCustomPackages = agencyUsesCustomPackages(scopedMediaType, {
-    isMediaAdmin,
-  });
+  };
+  const showSmartRateCard = agencyUsesSmartRateCard(
+    agency?.primaryMediaType,
+    typeOpts
+  );
+  const showCustomPackages = agencyUsesCustomPackages(
+    agency?.primaryMediaType,
+    typeOpts
+  );
 
   return (
     <GetStartedGuide

@@ -82,18 +82,22 @@ export default async function MediaAgencyRateCardPage() {
   const isMediaAdmin =
     isMediaAgencyAdminEmail(user.email) ||
     isMediaAgencyAdminEmail(mediaAgency.email);
-  const scopedMediaType = effectiveAgencyMediaType({
+  const typeOpts = {
     email: user.email,
     agencyEmail: mediaAgency.email,
     primaryMediaType: mediaAgency.primaryMediaType,
+    mediaTypes: mediaAgency.mediaTypes,
     isMediaAdmin,
-  });
-  const showSmartRateCard = agencyUsesSmartRateCard(scopedMediaType, {
-    isMediaAdmin,
-  });
-  const showCustomPackages = agencyUsesCustomPackages(scopedMediaType, {
-    isMediaAdmin,
-  });
+  };
+  const scopedMediaType = effectiveAgencyMediaType(typeOpts);
+  const showSmartRateCard = agencyUsesSmartRateCard(
+    mediaAgency.primaryMediaType,
+    typeOpts
+  );
+  const showCustomPackages = agencyUsesCustomPackages(
+    mediaAgency.primaryMediaType,
+    typeOpts
+  );
   if (!showCustomPackages) {
     redirect(
       showSmartRateCard ? "/media-agency/smart-rate-card" : "/media-agency"
@@ -102,6 +106,7 @@ export default async function MediaAgencyRateCardPage() {
   const packageFocused =
     isMediaAdmin ||
     agencyUsesFixedPackages(scopedMediaType) ||
+    (mediaAgency.mediaTypes || []).some((t) => agencyUsesFixedPackages(t)) ||
     (mediaAgency.listings || []).some((l) =>
       agencyUsesFixedPackages(l.listingType)
     );
@@ -477,6 +482,7 @@ export default async function MediaAgencyRateCardPage() {
           <RateCardForm
             mediaAgencyId={mediaAgency.id}
             primaryMediaType={scopedMediaType}
+            mediaTypes={mediaAgency.mediaTypes || []}
           />
         </div>
       </section>

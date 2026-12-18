@@ -67,6 +67,7 @@ export default function SmartRateCardPage() {
   const [newListingName, setNewListingName] = useState("");
   const [selectedListingType, setSelectedListingType] = useState("");
   const [primaryMediaType, setPrimaryMediaType] = useState(null);
+  const [allowedMediaTypes, setAllowedMediaTypes] = useState(null);
   const [newLocation, setNewLocation] = useState("");
   const [newLatitude, setNewLatitude] = useState(null);
   const [newLongitude, setNewLongitude] = useState(null);
@@ -74,10 +75,10 @@ export default function SmartRateCardPage() {
     useState(null);
 
   const availableMediaTypes = useMemo(() => {
-    // null / unset scoped type (incl. media admin) → all types
-    if (!primaryMediaType) return MEDIA_TYPES;
-    return MEDIA_TYPES.filter((t) => t.value === primaryMediaType);
-  }, [primaryMediaType]);
+    // null / unset (incl. media admin) → all types
+    if (!allowedMediaTypes?.length) return MEDIA_TYPES;
+    return MEDIA_TYPES.filter((t) => allowedMediaTypes.includes(t.value));
+  }, [allowedMediaTypes]);
 
   const fetchListings = useCallback(async () => {
     try {
@@ -87,22 +88,38 @@ export default function SmartRateCardPage() {
         throw new Error(data.error || "Failed to load stations");
       }
       setMediaListings(data.listings || []);
-      // Prefer scopedMediaType (null for media admins = all types)
+      const isAdmin = Boolean(data.agency?.isMediaAdmin);
+      const mediaTypes =
+        data.agency?.scopedMediaTypes ||
+        data.agency?.mediaTypes ||
+        (data.agency?.primaryMediaType
+          ? [data.agency.primaryMediaType]
+          : []);
       const scoped =
         data.agency?.scopedMediaType !== undefined
           ? data.agency.scopedMediaType
           : data.agency?.isMediaAdmin
             ? null
             : data.agency?.primaryMediaType || null;
-      const isAdmin = Boolean(data.agency?.isMediaAdmin);
-      if (!agencyUsesSmartRateCard(scoped, { isMediaAdmin: isAdmin })) {
+      if (
+        !agencyUsesSmartRateCard(data.agency?.primaryMediaType || scoped, {
+          isMediaAdmin: isAdmin,
+          mediaTypes,
+        })
+      ) {
         toast.message("Billboard and digital rates live on Custom packages");
         router.replace("/media-agency/rate-card");
         return [];
       }
       setPrimaryMediaType(scoped);
-      if (scoped) {
-        setSelectedListingType((prev) => prev || scoped);
+      setAllowedMediaTypes(isAdmin ? null : mediaTypes.length ? mediaTypes : null);
+      const preferred =
+        scoped ||
+        mediaTypes.find((t) => t === "TV" || t === "RADIO") ||
+        mediaTypes[0] ||
+        "";
+      if (preferred) {
+        setSelectedListingType((prev) => prev || preferred);
       }
       return data.listings || [];
     } catch (error) {
@@ -213,9 +230,15 @@ export default function SmartRateCardPage() {
     setSelectedRateCardId(primary?.id ?? null);
   }, [selectedListingId, primaryCardByListingId]);
 
+  const defaultListingType =
+    primaryMediaType ||
+    allowedMediaTypes?.find((t) => t === "TV" || t === "RADIO") ||
+    allowedMediaTypes?.[0] ||
+    "";
+
   const resetCreateForm = () => {
     setNewListingName("");
-    setSelectedListingType(primaryMediaType || "");
+    setSelectedListingType(defaultListingType);
     setNewLocation("");
     setNewLatitude(null);
     setNewLongitude(null);
@@ -223,7 +246,9 @@ export default function SmartRateCardPage() {
   };
 
   const openCreateForm = () => {
-    setSelectedListingType(primaryMediaType || selectedListingType || "");
+    setSelectedListingType(
+      selectedListingType || defaultListingType || ""
+    );
     setShowCreateForm(true);
   };
 
@@ -811,8 +836,8 @@ export default function SmartRateCardPage() {
               />
             </div>
 
-            {/* Locked agencies inherit type — only unrestricted/admin accounts pick here */}
-            {!primaryMediaType ? (
+            {/* Single-vertical agencies inherit type; multi / admin pick here */}
+            {availableMediaTypes.length !== 1 ? (
               <div className="space-y-2">
                 <Label className="text-sm font-medium text-slate-700">
                   Media type <span className="text-[#0055ff]">*</span>

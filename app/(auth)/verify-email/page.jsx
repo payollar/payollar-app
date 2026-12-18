@@ -210,12 +210,12 @@ function VerifyEmailContent() {
 
       if (isMediaAgency) {
         try {
-          let storedType = null;
+          let storedTypes = [];
           try {
-            const { readStoredMediaAgencyType } = await import(
+            const { readStoredMediaAgencyTypes } = await import(
               "@/lib/media-agency-type"
             );
-            storedType = readStoredMediaAgencyType();
+            storedTypes = readStoredMediaAgencyTypes();
           } catch {
             // ignore
           }
@@ -225,7 +225,12 @@ function VerifyEmailContent() {
             credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(
-              storedType ? { primaryMediaType: storedType } : {}
+              storedTypes.length
+                ? {
+                    mediaTypes: storedTypes,
+                    primaryMediaType: storedTypes[0],
+                  }
+                : {}
             ),
           });
 
@@ -240,7 +245,10 @@ function VerifyEmailContent() {
                   "@/lib/media-agency-type"
                 );
                 // Keep stored type if agency still needs the dashboard gate
-                if (setRoleData.primaryMediaType) {
+                if (
+                  setRoleData.primaryMediaType ||
+                  setRoleData.mediaTypes?.length
+                ) {
                   clearStoredMediaAgencyType();
                 }
               } catch {

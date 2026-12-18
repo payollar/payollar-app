@@ -8,26 +8,28 @@ import { toast } from "sonner";
 import { MediaTypePicker } from "@/components/media/media-type-picker";
 import {
   clearStoredMediaAgencyType,
-  mediaAgencyTypeLabel,
-  readStoredMediaAgencyType,
+  mediaAgencyTypesLabel,
+  readStoredMediaAgencyTypes,
+  storeMediaAgencyTypes,
 } from "@/lib/media-agency-type";
 
 /**
- * Blocks the dashboard until primaryMediaType is set (Google / legacy agencies).
+ * Blocks the dashboard until mediaTypes / primaryMediaType is set
+ * (Google / legacy agencies).
  */
 export function MediaAgencyTypeGate({ children }) {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [needsType, setNeedsType] = useState(false);
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const stored = readStoredMediaAgencyType();
-        if (stored && !cancelled) setSelected(stored);
+        const stored = readStoredMediaAgencyTypes();
+        if (stored.length && !cancelled) setSelected(stored);
 
         const res = await fetch("/api/media-agency/me");
         const data = await res.json().catch(() => ({}));
@@ -45,9 +47,12 @@ export function MediaAgencyTypeGate({ children }) {
             setNeedsType(false);
             return;
           }
-          const hasType = Boolean(data.agency?.primaryMediaType);
+          const hasType =
+            Boolean(data.agency?.primaryMediaType) ||
+            (Array.isArray(data.agency?.mediaTypes) &&
+              data.agency.mediaTypes.length > 0);
           setNeedsType(!hasType);
-          if (!hasType && stored) setSelected(stored);
+          if (!hasType && stored.length) setSelected(stored);
         } else {
           setNeedsType(false);
         }
@@ -63,25 +68,27 @@ export function MediaAgencyTypeGate({ children }) {
   }, []);
 
   const handleSave = async () => {
-    if (!selected) {
-      toast.error("Choose your media type");
+    if (!selected.length) {
+      toast.error("Choose at least one media type");
       return;
     }
     setSaving(true);
     try {
+      storeMediaAgencyTypes(selected);
       const res = await fetch("/api/media-agency/me", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ primaryMediaType: selected }),
+        body: JSON.stringify({
+          mediaTypes: selected,
+          primaryMediaType: selected[0],
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         throw new Error(data.error || "Failed to save media type");
       }
       clearStoredMediaAgencyType();
-      toast.success(
-        `${mediaAgencyTypeLabel(selected)} dashboard ready`
-      );
+      toast.success(`${mediaAgencyTypesLabel(selected)} dashboard ready`);
       setNeedsType(false);
       router.refresh();
     } catch (error) {
@@ -116,13 +123,14 @@ export function MediaAgencyTypeGate({ children }) {
               What do you sell?
             </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
-              Pick one media type. Listings, rate cards, and tools will match it —
-              a TV agency won’t get radio workflows.
+              Select every media type you sell. Listings, rate cards, and tools
+              will match your choices.
             </p>
           </div>
         </div>
 
         <MediaTypePicker
+          multiple
           value={selected}
           onChange={setSelected}
           disabled={saving}
@@ -132,7 +140,7 @@ export function MediaAgencyTypeGate({ children }) {
         <Button
           type="button"
           className="mt-6 h-11 w-full rounded-full bg-[#0055ff] text-white hover:bg-[#0046d4]"
-          disabled={saving || !selected}
+          disabled={saving || !selected.length}
           onClick={handleSave}
         >
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}

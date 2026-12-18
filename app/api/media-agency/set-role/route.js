@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma";
 import { auth as betterAuth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { normalizeMediaAgencyType } from "@/lib/media-agency-type";
+import {
+  normalizeMediaAgencyType,
+  normalizeMediaAgencyTypes,
+  primaryFromMediaTypes,
+} from "@/lib/media-agency-type";
 
 /**
  * Google / OAuth media-agency entry: set MEDIA_AGENCY role and ensure a profile exists
@@ -19,10 +23,19 @@ export async function POST(request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    let mediaTypes = [];
     let primaryMediaType = null;
     try {
       const body = await request.json();
-      primaryMediaType = normalizeMediaAgencyType(body?.primaryMediaType);
+      mediaTypes = normalizeMediaAgencyTypes(
+        body?.mediaTypes?.length ? body.mediaTypes : body?.primaryMediaType
+      );
+      primaryMediaType =
+        primaryFromMediaTypes(mediaTypes) ||
+        normalizeMediaAgencyType(body?.primaryMediaType);
+      if (primaryMediaType && !mediaTypes.length) {
+        mediaTypes = [primaryMediaType];
+      }
     } catch {
       // empty body is fine
     }
@@ -35,7 +48,12 @@ export async function POST(request) {
         name: true,
         email: true,
         mediaAgency: {
-          select: { id: true, agencyName: true, primaryMediaType: true },
+          select: {
+            id: true,
+            agencyName: true,
+            primaryMediaType: true,
+            mediaTypes: true,
+          },
         },
       },
     });
@@ -66,6 +84,7 @@ export async function POST(request) {
     let agencyId = user.mediaAgency?.id || null;
     let agencyName = user.mediaAgency?.agencyName || null;
     let agencyPrimaryType = user.mediaAgency?.primaryMediaType || null;
+    let agencyMediaTypes = user.mediaAgency?.mediaTypes || [];
     let createdNewAgency = false;
 
     if (!agencyId) {
@@ -81,21 +100,43 @@ export async function POST(request) {
           contactName,
           email: user.email,
           primaryMediaType: primaryMediaType || null,
+          mediaTypes: mediaTypes.length ? mediaTypes : [],
           verificationStatus: "PENDING",
         },
-        select: { id: true, agencyName: true, primaryMediaType: true },
+        select: {
+          id: true,
+          agencyName: true,
+          primaryMediaType: true,
+          mediaTypes: true,
+        },
       });
       agencyId = agency.id;
       agencyName = agency.agencyName;
       agencyPrimaryType = agency.primaryMediaType;
+      agencyMediaTypes = agency.mediaTypes;
       createdNewAgency = true;
-    } else if (!agencyPrimaryType && primaryMediaType) {
+    } else if (
+      (!agencyPrimaryType || !agencyMediaTypes?.length) &&
+      (primaryMediaType || mediaTypes.length)
+    ) {
+      const nextTypes =
+        mediaTypes.length > 0
+          ? mediaTypes
+          : primaryMediaType
+            ? [primaryMediaType]
+            : [];
       const updated = await db.mediaAgency.update({
         where: { id: agencyId },
-        data: { primaryMediaType },
-        select: { primaryMediaType: true },
+        data: {
+          primaryMediaType: agencyPrimaryType || primaryMediaType || null,
+          mediaTypes: agencyMediaTypes?.length
+            ? agencyMediaTypes
+            : nextTypes,
+        },
+        select: { primaryMediaType: true, mediaTypes: true },
       });
       agencyPrimaryType = updated.primaryMediaType;
+      agencyMediaTypes = updated.mediaTypes;
     }
 
     // First-time assignment / first agency profile only
@@ -123,6 +164,7 @@ export async function POST(request) {
       hasMediaAgency: true,
       agencyId,
       primaryMediaType: agencyPrimaryType,
+      mediaTypes: agencyMediaTypes || [],
     });
   } catch (error) {
     console.error("Error setting media agency role:", error);

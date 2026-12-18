@@ -8,6 +8,7 @@ const rateCardInclude = {
     select: {
       id: true,
       agencyName: true,
+      username: true,
       logoUrl: true,
       userId: true,
       description: true,

@@ -42,6 +42,7 @@ function serializeListing(listing) {
       ? {
           id: listing.agency.id,
           agencyName: listing.agency.agencyName,
+          username: listing.agency.username || null,
           verificationStatus: listing.agency.verificationStatus,
         }
       : null,

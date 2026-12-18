@@ -232,11 +232,32 @@ function ChipField({
   );
 }
 
-export function RateCardForm({ mediaAgencyId, primaryMediaType = null }) {
-  const lockedType = primaryMediaType
-    ? String(primaryMediaType).toUpperCase()
-    : null;
-  const [listingType, setListingType] = useState(lockedType || "");
+export function RateCardForm({
+  mediaAgencyId,
+  primaryMediaType = null,
+  mediaTypes = [],
+}) {
+  const allowedTypes = Array.isArray(mediaTypes)
+    ? mediaTypes.map((t) => String(t).toUpperCase()).filter(Boolean)
+    : [];
+  // Lock only when the agency has exactly one vertical
+  const lockedType = allowedTypes.length === 1 ? allowedTypes[0] : null;
+  const typeOptions =
+    allowedTypes.length > 0
+      ? allowedTypes
+      : primaryMediaType
+        ? [String(primaryMediaType).toUpperCase()]
+        : [
+            "TV",
+            "RADIO",
+            "BILLBOARD",
+            "DIGITAL",
+            "INFLUENCER_MARKETING",
+            "VIDEO_CLIPPING",
+          ];
+  const [listingType, setListingType] = useState(
+    lockedType || typeOptions[0] || ""
+  );
   const [name, setName] = useState("");
   const [network, setNetwork] = useState("");
   const [location, setLocation] = useState("");
@@ -419,7 +440,7 @@ export function RateCardForm({ mediaAgencyId, primaryMediaType = null }) {
       <ListingCoverUpload value={imageUrl} onChange={setImageUrl} />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {/* Locked agencies inherit type from signup — only admins pick type here */}
+        {/* Single-vertical agencies inherit type; multi / admin pick from allowed */}
         {!lockedType ? (
           <div className="space-y-2">
             <Label
@@ -437,14 +458,26 @@ export function RateCardForm({ mediaAgencyId, primaryMediaType = null }) {
                 <SelectValue placeholder="Select media type" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="TV">TV</SelectItem>
-                <SelectItem value="RADIO">Radio</SelectItem>
-                <SelectItem value="BILLBOARD">Billboard</SelectItem>
-                <SelectItem value="DIGITAL">Digital</SelectItem>
-                <SelectItem value="INFLUENCER_MARKETING">
-                  Influencer Marketing
-                </SelectItem>
-                <SelectItem value="VIDEO_CLIPPING">Video Clipping</SelectItem>
+                {typeOptions.includes("TV") ? (
+                  <SelectItem value="TV">TV</SelectItem>
+                ) : null}
+                {typeOptions.includes("RADIO") ? (
+                  <SelectItem value="RADIO">Radio</SelectItem>
+                ) : null}
+                {typeOptions.includes("BILLBOARD") ? (
+                  <SelectItem value="BILLBOARD">Billboard</SelectItem>
+                ) : null}
+                {typeOptions.includes("DIGITAL") ? (
+                  <SelectItem value="DIGITAL">Digital</SelectItem>
+                ) : null}
+                {typeOptions.includes("INFLUENCER_MARKETING") ? (
+                  <SelectItem value="INFLUENCER_MARKETING">
+                    Influencer Marketing
+                  </SelectItem>
+                ) : null}
+                {typeOptions.includes("VIDEO_CLIPPING") ? (
+                  <SelectItem value="VIDEO_CLIPPING">Video Clipping</SelectItem>
+                ) : null}
               </SelectContent>
             </Select>
           </div>

@@ -701,6 +701,8 @@ model MediaAgency {
   userId              String?           @unique // Optional: linked to User account if authenticated
   user                User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
   agencyName          String
+  /// Public profile handle: payollar.com/{username} (same namespace as creator usernames)
+  username            String?           @unique
   contactName         String
   email               String
   phone               String?
@@ -713,6 +715,8 @@ model MediaAgency {
   logoUrl             String? // Agency logo
   /// Primary vertical chosen at signup — scopes dashboard (TV vs Radio, etc.)
   primaryMediaType    MediaType?
+  /// All verticals selected at signup (multi-select). Empty → fall back to primaryMediaType.
+  mediaTypes          MediaType[]       @default([])
   /// Shared package specials / notes shown with buyer packages (billboard, digital, etc.)
   customPackageNotes  String?           @db.Text
   customPackageTerms  String?           @db.Text

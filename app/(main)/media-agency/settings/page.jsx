@@ -5,6 +5,7 @@ import { MediaAgencySettingsForm } from "./_components/media-agency-settings-for
 import { CompleteAgencyProfile } from "../_components/complete-agency-profile";
 import { isMediaAgencyAdminEmail } from "@/lib/media-agency-type";
 import { getMediaAgencyForUser } from "@/lib/team";
+import { ensureMediaAgencyUsername } from "@/actions/media-agency-username";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export default async function MediaAgencySettingsPage() {
     redirect("/");
   }
 
-  const mediaAgency = await getMediaAgencyForUser(user.id);
+  let mediaAgency = await getMediaAgencyForUser(user.id);
 
   if (!mediaAgency) {
     return (
@@ -24,6 +25,14 @@ export default async function MediaAgencySettingsPage() {
         defaultContactName={user.name || ""}
       />
     );
+  }
+
+  // Claim payollar.com/{username} from agency name when missing
+  if (!mediaAgency.username) {
+    const ensured = await ensureMediaAgencyUsername();
+    if (ensured?.username) {
+      mediaAgency = { ...mediaAgency, username: ensured.username };
+    }
   }
 
   const isMediaAdmin =

@@ -20,7 +20,7 @@ export default async function MediaAgencyDashboard() {
   }
 
   const agencyRef = await getMediaAgencyForUser(user.id, { id: true });
-  const mediaAgency = agencyRef
+  let mediaAgency = agencyRef
     ? await db.mediaAgency.findUnique({
         where: { id: agencyRef.id },
         include: {
@@ -92,24 +92,29 @@ export default async function MediaAgencyDashboard() {
   const isMediaAdmin =
     isMediaAgencyAdminEmail(user.email) ||
     isMediaAgencyAdminEmail(mediaAgency.email);
-  const scopedMediaType = effectiveAgencyMediaType({
+  const typeOpts = {
     email: user.email,
     agencyEmail: mediaAgency.email,
     primaryMediaType: mediaAgency.primaryMediaType,
+    mediaTypes: mediaAgency.mediaTypes,
     isMediaAdmin,
-  });
-  const showSmartRateCard = agencyUsesSmartRateCard(scopedMediaType, {
-    isMediaAdmin,
-  });
-  const showCustomPackages = agencyUsesCustomPackages(scopedMediaType, {
-    isMediaAdmin,
-  });
+  };
+  const scopedMediaType = effectiveAgencyMediaType(typeOpts);
+  const showSmartRateCard = agencyUsesSmartRateCard(
+    mediaAgency.primaryMediaType,
+    typeOpts
+  );
+  const showCustomPackages = agencyUsesCustomPackages(
+    mediaAgency.primaryMediaType,
+    typeOpts
+  );
 
   return (
     <MediaAgencyOverview
       agencyName={mediaAgency.agencyName}
       contactName={mediaAgency.contactName}
       primaryMediaType={scopedMediaType}
+      mediaTypes={mediaAgency.mediaTypes || []}
       isMediaAdmin={isMediaAdmin}
       showSmartRateCard={showSmartRateCard}
       showCustomPackages={showCustomPackages}
