@@ -35,12 +35,18 @@ import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import {
   updateMediaAgencyStatus,
+  updateMediaAgencyMediaTypes,
   resendMediaAgencyWelcomeEmail,
 } from "@/actions/admin";
 import useFetch from "@/hooks/use-fetch";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import {
+  MEDIA_AGENCY_TYPES,
+  mediaAgencyTypesLabel,
+  normalizeMediaAgencyTypes,
+} from "@/lib/media-agency-type";
 
 const PANEL =
   "rounded-[22px] border border-slate-200 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)]";
@@ -87,8 +93,17 @@ function InfoRow({ icon: Icon, children }) {
   );
 }
 
+function agencyMediaTypes(agency) {
+  const fromArray = normalizeMediaAgencyTypes(agency?.mediaTypes);
+  if (fromArray.length) return fromArray;
+  const primary = normalizeMediaAgencyTypes(agency?.primaryMediaType);
+  return primary;
+}
+
 export function PendingMediaAgencies({ agencies }) {
   const [selectedAgency, setSelectedAgency] = useState(null);
+  const [reviewMediaTypes, setReviewMediaTypes] = useState([]);
+  const [savingTypes, setSavingTypes] = useState(false);
   const [resendingId, setResendingId] = useState(null);
   const router = useRouter();
 
@@ -98,14 +113,64 @@ export function PendingMediaAgencies({ agencies }) {
     fn: submitStatusUpdate,
   } = useFetch(updateMediaAgencyStatus);
 
-  const handleViewDetails = (agency) => setSelectedAgency(agency);
-  const handleCloseDialog = () => setSelectedAgency(null);
+  const handleViewDetails = (agency) => {
+    setSelectedAgency(agency);
+    setReviewMediaTypes(agencyMediaTypes(agency));
+  };
+  const handleCloseDialog = () => {
+    setSelectedAgency(null);
+    setReviewMediaTypes([]);
+  };
+
+  const toggleReviewType = (value) => {
+    setReviewMediaTypes((prev) =>
+      prev.includes(value)
+        ? prev.filter((t) => t !== value)
+        : [...prev, value]
+    );
+  };
+
+  const handleSaveMediaTypes = async () => {
+    if (!selectedAgency?.id || !reviewMediaTypes.length || savingTypes) return;
+    setSavingTypes(true);
+    try {
+      const formData = new FormData();
+      formData.append("agencyId", selectedAgency.id);
+      formData.append("mediaTypes", JSON.stringify(reviewMediaTypes));
+      const result = await updateMediaAgencyMediaTypes(formData);
+      if (!result?.success) throw new Error("Could not save media types");
+      setSelectedAgency((prev) =>
+        prev
+          ? {
+              ...prev,
+              mediaTypes: result.agency.mediaTypes,
+              primaryMediaType: result.agency.primaryMediaType,
+            }
+          : prev
+      );
+      toast.success(
+        `Media types set to ${mediaAgencyTypesLabel(result.agency.mediaTypes)}`
+      );
+      router.refresh();
+    } catch (error) {
+      toast.error(error.message || "Failed to save media types");
+    } finally {
+      setSavingTypes(false);
+    }
+  };
 
   const handleUpdateStatus = async (agencyId, status) => {
     if (loading) return;
+    if (status === "VERIFIED" && !reviewMediaTypes.length) {
+      toast.error("Select at least one media type (TV, Radio, …) before approving");
+      return;
+    }
     const formData = new FormData();
     formData.append("agencyId", agencyId);
     formData.append("status", status);
+    if (reviewMediaTypes.length) {
+      formData.append("mediaTypes", JSON.stringify(reviewMediaTypes));
+    }
     await submitStatusUpdate(formData);
   };
 
@@ -223,6 +288,24 @@ export function PendingMediaAgencies({ agencies }) {
                         ) : null}
                       </div>
 
+                      {agencyMediaTypes(agency).length ? (
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {agencyMediaTypes(agency).map((type) => {
+                            const Icon = MEDIA_TYPE_ICONS[type] || Building2;
+                            return (
+                              <Badge
+                                key={type}
+                                variant="outline"
+                                className="rounded-full border-[#bfd4ff] bg-[#f5f8ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#0055ff]"
+                              >
+                                <Icon className="mr-1 h-3 w-3" />
+                                {type.replaceAll("_", " ")}
+                              </Badge>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+
                       {agency.listings?.length > 0 ? (
                         <div className="mt-3">
                           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
@@ -327,6 +410,59 @@ export function PendingMediaAgencies({ agencies }) {
               </DialogHeader>
 
               <div className="space-y-5 py-2">
+                <div className="rounded-2xl border border-[#bfd4ff] bg-[#f5f8ff] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-slate-950">
+                        Media types
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Agencies that signed up before multi-select may only
+                        have one type. Select every vertical they sell.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={
+                        savingTypes ||
+                        !reviewMediaTypes.length ||
+                        loading
+                      }
+                      onClick={handleSaveMediaTypes}
+                      className="h-8 rounded-full border-[#bfd4ff] bg-white text-xs text-[#0055ff]"
+                    >
+                      {savingTypes ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : null}
+                      Save types
+                    </Button>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {MEDIA_AGENCY_TYPES.map((type) => {
+                      const Icon = MEDIA_TYPE_ICONS[type.value] || Building2;
+                      const active = reviewMediaTypes.includes(type.value);
+                      return (
+                        <button
+                          key={type.value}
+                          type="button"
+                          onClick={() => toggleReviewType(type.value)}
+                          className={cn(
+                            "flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition",
+                            active
+                              ? "border-[#0055ff] bg-white text-[#0055ff] ring-2 ring-[#0055ff]/15"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                          )}
+                        >
+                          <Icon className="h-3.5 w-3.5 shrink-0" />
+                          {type.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div>
                   <h3 className="mb-3 text-sm font-semibold text-slate-950">
                     Agency information

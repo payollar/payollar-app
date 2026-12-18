@@ -398,6 +398,54 @@ export async function getVerifiedMediaAgencies() {
 }
 
 /**
+ * Admin: set agency verticals (for signups before multi-select, or corrections).
+ * Expects mediaTypes as JSON array string, e.g. ["TV","RADIO"].
+ */
+export async function updateMediaAgencyMediaTypes(formData) {
+  const isAdmin = await verifyAdmin();
+  if (!isAdmin) throw new Error("Unauthorized");
+
+  const agencyId = formData.get("agencyId");
+  let mediaTypes = [];
+  try {
+    const raw = formData.get("mediaTypes");
+    mediaTypes = Array.isArray(raw) ? raw : JSON.parse(String(raw || "[]"));
+  } catch {
+    mediaTypes = [];
+  }
+
+  const {
+    normalizeMediaAgencyTypes,
+    primaryFromMediaTypes,
+  } = await import("@/lib/media-agency-type");
+  const normalized = normalizeMediaAgencyTypes(mediaTypes);
+  if (!agencyId || !normalized.length) {
+    throw new Error("Select at least one media type");
+  }
+
+  try {
+    const updated = await db.mediaAgency.update({
+      where: { id: agencyId },
+      data: {
+        mediaTypes: normalized,
+        primaryMediaType: primaryFromMediaTypes(normalized),
+      },
+      select: {
+        id: true,
+        agencyName: true,
+        primaryMediaType: true,
+        mediaTypes: true,
+      },
+    });
+    revalidatePath("/admin");
+    return { success: true, agency: updated };
+  } catch (error) {
+    console.error("Failed to update media agency media types:", error);
+    throw new Error(`Failed to update media types: ${error.message}`);
+  }
+}
+
+/**
  * Updates a media agency's verification status
  */
 export async function updateMediaAgencyStatus(formData) {
@@ -409,6 +457,26 @@ export async function updateMediaAgencyStatus(formData) {
 
   if (!agencyId || !["VERIFIED", "REJECTED"].includes(status)) {
     throw new Error("Invalid input");
+  }
+
+  let mediaTypesUpdate = null;
+  const mediaTypesRaw = formData.get("mediaTypes");
+  if (mediaTypesRaw) {
+    try {
+      const {
+        normalizeMediaAgencyTypes,
+        primaryFromMediaTypes,
+      } = await import("@/lib/media-agency-type");
+      const normalized = normalizeMediaAgencyTypes(JSON.parse(String(mediaTypesRaw)));
+      if (normalized.length) {
+        mediaTypesUpdate = {
+          mediaTypes: normalized,
+          primaryMediaType: primaryFromMediaTypes(normalized),
+        };
+      }
+    } catch {
+      // ignore bad payload — status update still proceeds
+    }
   }
 
   try {
@@ -429,7 +497,10 @@ export async function updateMediaAgencyStatus(formData) {
     await db.$transaction([
       db.mediaAgency.update({
         where: { id: agencyId },
-        data: { verificationStatus: status },
+        data: {
+          verificationStatus: status,
+          ...(mediaTypesUpdate || {}),
+        },
       }),
       // Keep All users table in sync — it reads User.verificationStatus
       ...(agency.userId
