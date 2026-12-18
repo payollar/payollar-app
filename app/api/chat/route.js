@@ -18,6 +18,7 @@ import {
   loadRateCardForAgency,
   validateEditActions,
 } from "@/lib/rate-card-ai-edit";
+import { mapOpenAiProviderError } from "@/lib/openai-errors";
 
 export const maxDuration = 60;
 
@@ -184,9 +185,10 @@ For how-to questions with no edit request, just explain clicks (no tools needed)
     });
   } catch (error) {
     console.error("[Chat] Error:", error);
-    return new Response(
-      JSON.stringify({ error: error.message || "An error occurred" }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
+    const mapped = mapOpenAiProviderError(error);
+    return new Response(JSON.stringify({ error: mapped.error }), {
+      status: mapped.status || 500,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 }

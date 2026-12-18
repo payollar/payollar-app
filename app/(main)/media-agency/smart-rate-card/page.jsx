@@ -491,9 +491,14 @@ export default function SmartRateCardPage() {
           </Button>
         </section>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <aside className={cn(DASHBOARD_CARD_CLASS, "h-fit overflow-hidden")}>
-            <div className="border-b border-slate-100 px-4 py-3">
+        <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+          <aside
+            className={cn(
+              DASHBOARD_CARD_CLASS,
+              "flex h-fit max-h-none flex-col overflow-hidden lg:sticky lg:top-3 lg:z-10 lg:max-h-[calc(100dvh-5.5rem)]"
+            )}
+          >
+            <div className="shrink-0 border-b border-slate-100 px-4 py-3">
               <p className="text-sm font-semibold text-slate-950">
                 Stations
                 <span className="ml-1.5 text-slate-400">
@@ -504,7 +509,8 @@ export default function SmartRateCardPage() {
                 Select a station to edit its rates
               </p>
             </div>
-            <ul className="max-h-[70vh] overflow-y-auto p-1.5">
+            <div className="min-h-0 flex-1 overflow-y-auto">
+            <ul className="p-1.5">
               {mediaListings.map((listing) => {
                 const primary = primaryCardByListingId.primary[listing.id];
                 const active = selectedListingId === listing.id;
@@ -662,6 +668,7 @@ export default function SmartRateCardPage() {
                 </ul>
               </div>
             ) : null}
+            </div>
           </aside>
 
           <div className="min-w-0 space-y-4">

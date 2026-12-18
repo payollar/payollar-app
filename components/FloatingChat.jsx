@@ -29,6 +29,7 @@ import ReactMarkdown from "react-markdown";
 import { toast } from "sonner";
 import { getChatContextForPath } from "@/lib/payollar-ai-guide";
 import { usePayollarAi } from "@/lib/payollar-ai-context";
+import { humanizeAiClientError } from "@/lib/openai-errors";
 import { cn } from "@/lib/utils";
 
 const FOLLOW_UPS_GUIDE = [
@@ -287,7 +288,11 @@ export function FloatingChat() {
 
   useEffect(() => {
     if (error) {
-      toast.error(error.message || "An error occurred. Please try again.");
+      toast.error(
+        humanizeAiClientError(
+          error.message || "An error occurred. Please try again."
+        )
+      );
     }
   }, [error]);
 

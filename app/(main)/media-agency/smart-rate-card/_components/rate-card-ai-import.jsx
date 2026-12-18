@@ -57,9 +57,10 @@ function formatRatePreview(rates = {}) {
 
 const EXTRACT_STAGES = [
   "Uploading & preparing…",
-  "Reading tables & prices…",
-  "Mapping Ghana segments…",
-  "Building draft…",
+  "Reading full rate tables…",
+  "Filling segments & product columns…",
+  "Repairing gaps for accuracy…",
+  "Building publish-ready draft…",
 ];
 
 export function RateCardAiImport({ rateCardId, onApplied }) {
@@ -86,8 +87,9 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
     setExtractStage(0);
     const timers = [
       setTimeout(() => setExtractStage(1), 1200),
-      setTimeout(() => setExtractStage(2), 8000),
-      setTimeout(() => setExtractStage(3), 18000),
+      setTimeout(() => setExtractStage(2), 9000),
+      setTimeout(() => setExtractStage(3), 22000),
+      setTimeout(() => setExtractStage(4), 40000),
     ];
     return () => timers.forEach(clearTimeout);
   }, [extracting]);
@@ -119,24 +121,41 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
           "AI found labels but no usable prices. Try a clearer photo of the rate table, then re-run."
         );
       }
+      const score =
+        data.completeness?.score ?? data.summary?.completenessScore ?? null;
       setDraft(data.draft);
       setSummary({
         ...(data.summary || {}),
         enriched: Boolean(data.enriched),
+        repaired: Boolean(data.repaired),
         model: data.model || null,
+        completenessScore: score,
+        completenessGaps:
+          data.completeness?.gaps || data.summary?.completenessGaps || [],
       });
       // Auto-expand first section for price preview
       const firstTitle = data.draft?.sections?.[0]?.title;
       if (firstTitle) setExpanded(new Set([firstTitle]));
+      const quality =
+        score == null
+          ? ""
+          : score >= 80
+            ? " · high completeness"
+            : score >= 60
+              ? " · review a few cells"
+              : " · check gaps before apply";
       toast.success(
         `Found ${sectionCount} format${
           sectionCount === 1 ? "" : "s"
         } · ${rowCount} row${rowCount === 1 ? "" : "s"}${
-          data.enriched ? " (refined)" : ""
-        } — review prices, then apply`
+          data.repaired ? " (repaired)" : data.enriched ? " (refined)" : ""
+        }${quality}`
       );
     } catch (error) {
-      toast.error(error.message || "AI import failed");
+      const { humanizeAiClientError } = await import("@/lib/openai-errors");
+      toast.error(
+        humanizeAiClientError(error.message || "AI import failed")
+      );
     } finally {
       setExtracting(false);
     }
@@ -308,6 +327,9 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
                 {summary?.sectionCount || 0} formats · {summary?.rowCount || 0}{" "}
                 rows
                 {draft.stationName ? ` · ${draft.stationName}` : ""}
+                {summary?.completenessScore != null
+                  ? ` · ${summary.completenessScore}% complete`
+                  : ""}
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -319,7 +341,29 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
                   Ghana M-classes
                 </Badge>
               ) : null}
-              {summary?.enriched ? (
+              {summary?.completenessScore != null ? (
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "rounded-full text-[10px] uppercase",
+                    summary.completenessScore >= 80
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : summary.completenessScore >= 60
+                        ? "border-amber-200 bg-amber-50 text-amber-800"
+                        : "border-rose-200 bg-rose-50 text-rose-700"
+                  )}
+                >
+                  {summary.completenessScore}% ready
+                </Badge>
+              ) : null}
+              {summary?.repaired ? (
+                <Badge
+                  variant="outline"
+                  className="rounded-full border-violet-200 bg-violet-50 text-[10px] uppercase text-violet-700"
+                >
+                  repaired
+                </Badge>
+              ) : summary?.enriched ? (
                 <Badge
                   variant="outline"
                   className="rounded-full border-sky-200 bg-sky-50 text-[10px] uppercase text-sky-700"
@@ -338,6 +382,20 @@ export function RateCardAiImport({ rateCardId, onApplied }) {
               ))}
             </div>
           </div>
+
+          {Array.isArray(summary?.completenessGaps) &&
+          summary.completenessGaps.length &&
+          (summary.completenessScore == null ||
+            summary.completenessScore < 85) ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs text-amber-900">
+              <p className="font-semibold">Still check before apply</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-amber-800/90">
+                {summary.completenessGaps.slice(0, 4).map((gap) => (
+                  <li key={gap}>{gap}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
 
           <ul className="max-h-64 space-y-1.5 overflow-y-auto text-sm">
             {draft.sections.map((section) => {

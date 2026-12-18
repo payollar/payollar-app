@@ -7,14 +7,17 @@ import { matchGhanaProduct } from "@/lib/rate-card-ai-domain";
 import {
   RATE_CARD_AI_SYSTEM_PROMPT,
   RATE_CARD_AI_SPOT_ENRICH_PROMPT,
+  buildCompletenessRepairPrompt,
   draftNeedsSpotEnrichment,
   mergeRateCardAiDrafts,
   refineRateCardAiDraft,
   rateCardAiDraftSchema,
+  scoreDraftCompleteness,
   summarizeDraft,
 } from "@/lib/rate-card-ai-import";
+import { mapOpenAiProviderError } from "@/lib/openai-errors";
 
-export const maxDuration = 90;
+export const maxDuration = 120;
 
 function isImageType(type = "", name = "") {
   const t = String(type || "").toLowerCase();
@@ -35,50 +38,15 @@ function fileUrl(file) {
   return file?.ufsUrl || file?.url || null;
 }
 
-/** OpenAI billing/quota ≠ Payollar app credits */
 function mapAiProviderError(error) {
-  const msg = String(
-    error?.message ||
-      error?.data?.error?.message ||
-      error?.cause?.message ||
-      error ||
-      ""
-  );
-  const code = String(
-    error?.code ||
-      error?.data?.error?.code ||
-      error?.cause?.code ||
-      ""
-  );
-  const blob = `${msg} ${code}`.toLowerCase();
-
-  if (
-    /insufficient_quota|exceeded.?your.?current.?quota|billing_not_active|payment_required|out of credits?|credit balance|you exceeded your current quota/.test(
-      blob
-    )
-  ) {
+  const mapped = mapOpenAiProviderError(error);
+  if (mapped.kind === "openai_unknown") {
     return {
-      status: 402,
-      error:
-        "OpenAI API quota/billing is exhausted on this API key — not Payollar app credits. Check billing & usage limits at platform.openai.com, then retry.",
+      status: mapped.status,
+      error: mapped.error || "Failed to extract rate card",
     };
   }
-  if (/rate.?limit|429|too many requests/.test(blob)) {
-    return {
-      status: 429,
-      error: "OpenAI rate limit hit. Wait a few seconds and try again.",
-    };
-  }
-  if (/invalid.?api.?key|incorrect api key|authentication/i.test(blob)) {
-    return {
-      status: 401,
-      error: "OpenAI API key is invalid. Update OPENAI_API_KEY and restart.",
-    };
-  }
-  return {
-    status: 500,
-    error: msg || "Failed to extract rate card",
-  };
+  return { status: mapped.status, error: mapped.error };
 }
 
 async function loadPdfBuffer(url) {
@@ -186,13 +154,18 @@ function buildExtractContent({ rateCard, imageUrls, pdfTexts, pageImages }) {
   return [
     {
       type: "text",
-      text: `Digitize this station rate card. Listing type: ${
-        rateCard.listingType || "TV"
-      }. Rate card title: ${rateCard.title || "Untitled"}.
+      text: `Digitize this station rate card completely — the agency should not need to re-type prices.
 
-Extract EVERY priced product/table (TVC, LPM, Crawlers, Mentions, Documentaries, etc.).
-Use Premium/M1–M4 when printed. rates.sec15/sec30/sec45/sec60 for TVC; rates.rate for flat products; rates.min5… for documentaries.
-Never return an empty sections array if prices are visible.`,
+Listing type: ${rateCard.listingType || "TV"}.
+Rate card title: ${rateCard.title || "Untitled"}.
+
+Extract EVERY priced product/table:
+- Spot duration grid → section "TVC" (kind spot) with rates.sec60/sec45/sec30/sec15 for Premium + M1–M4, Mon–Fri and Sat–Sun when shown.
+- Other product columns (LPM, Crawlers, Squeeze Back, Pop-ups, Logo, Pre-promos, Placement…) → each its own flat section with rates.rate.
+- Documentaries / Announcements / Funeral / Music / Preaching → separate sections.
+
+Use printed Premium/M1–M4 labels. Never invent prices. Never return empty sections if prices are visible.
+Read every cell in the main matrix — incomplete TVC or missing product columns forces manual re-entry.`,
     },
     ...mediaParts({ imageUrls, pageImages, pdfTexts }),
   ];
@@ -269,21 +242,20 @@ async function generateDraftObject(model, system, content) {
   });
 }
 
-/** Only run expensive enrich when the first pass is clearly incomplete. */
+/** Run enrich/repair when the draft is not publish-ready enough. */
 function draftLooksThin(draft) {
   if (!draft?.sections?.length) return true;
-  const tvc =
-    draft.sections.find((s) => String(s.title || "").toLowerCase() === "tvc") ||
-    draft.sections.find((s) => s.kind === "spot");
-  const tvcRows = tvc?.rows?.length || 0;
-  const totalRows = draft.sections.reduce(
-    (n, s) => n + (Array.isArray(s.rows) ? s.rows.length : 0),
-    0
-  );
-  // Skip enrich when we already have a usable spot grid (avoids schema-miss churn)
-  if (tvcRows >= 4 && totalRows >= 4) return false;
-  if (tvcRows >= 6) return false;
-  return tvcRows < 4 || draftNeedsSpotEnrichment(draft);
+  return draftNeedsSpotEnrichment(draft);
+}
+
+function mediaForFollowUp(media) {
+  return [
+    ...media.filter((p) => p.type === "image"),
+    ...media.filter(
+      (p) =>
+        p.type === "text" && String(p.text || "").startsWith("Extracted PDF")
+    ),
+  ];
 }
 
 /**
@@ -352,7 +324,7 @@ export async function POST(request, { params }) {
 
       try {
         const buf = await loadPdfBuffer(url);
-        const analyzed = await analyzePdf(buf, { name, maxPages: 2 });
+        const analyzed = await analyzePdf(buf, { name, maxPages: 3 });
         if (analyzed.textChunk) pdfTexts.push(analyzed.textChunk);
         if (analyzed.tableChunk) pdfTexts.push(analyzed.tableChunk);
         pageImages.push(...analyzed.pageImages);
@@ -391,6 +363,8 @@ export async function POST(request, { params }) {
     );
     let draft = refineRateCardAiDraft(firstObject);
     let enriched = false;
+    let repaired = false;
+    let completeness = scoreDraftCompleteness(draft);
 
     console.info("ai-import first pass", {
       rawSections: Array.isArray(firstObject?.sections)
@@ -398,12 +372,16 @@ export async function POST(request, { params }) {
         : 0,
       refinedSections: draft.sections.length,
       layout: draft.detectedLayout,
+      completeness: completeness.score,
+      gaps: completeness.gaps.slice(0, 4),
       pageImages: pageImages.length,
       pdfTextChunks: pdfTexts.length,
       model: modelId,
     });
 
-    // Pass 2 — only when thin (spot grid weak / few rows)
+    const followUpMedia = mediaForFollowUp(media);
+
+    // Pass 2 — enrich when not publish-ready (spot grid / products incomplete)
     if (draft.sections.length > 0 && draftLooksThin(draft)) {
       try {
         const secondObject = await generateDraftObject(
@@ -415,23 +393,21 @@ export async function POST(request, { params }) {
               text: `Prior sections: ${draft.sections
                 .map((s) => `${s.title}(${s.kind},${s.rows.length} rows)`)
                 .join(", ")}.
-Improve the Spot Advert matrix + any missing product columns with real prices.`,
+Completeness score ${completeness.score}/100.
+Gaps: ${completeness.gaps.slice(0, 8).join("; ") || "spot/product coverage"}.
+Improve the Spot Advert matrix + every missing product column with real printed prices.`,
             },
-            ...media.filter((p) => p.type === "image"),
-            ...media.filter(
-              (p) =>
-                p.type === "text" &&
-                String(p.text || "").startsWith("Extracted PDF")
-            ),
+            ...followUpMedia,
           ]
         );
         draft = refineRateCardAiDraft(
           mergeRateCardAiDrafts(draft, secondObject)
         );
         enriched = true;
+        completeness = scoreDraftCompleteness(draft);
       } catch (enrichErr) {
         const mapped = mapAiProviderError(enrichErr);
-        if (mapped.status === 402 || mapped.status === 429) {
+        if (mapped.status === 402 || mapped.status === 429 || mapped.status === 401) {
           throw Object.assign(new Error(mapped.error), {
             status: mapped.status,
           });
@@ -443,20 +419,74 @@ Improve the Spot Advert matrix + any missing product columns with real prices.`,
       }
     }
 
+    // Pass 3 — targeted repair when still incomplete but we have a usable base
+    if (
+      draft.sections.length > 0 &&
+      draftLooksThin(draft) &&
+      completeness.score >= 25 &&
+      completeness.gaps.length > 0
+    ) {
+      try {
+        const repairObject = await generateDraftObject(
+          model,
+          buildCompletenessRepairPrompt(completeness.gaps),
+          [
+            {
+              type: "text",
+              text: `Prior draft JSON (keep good rows, fill gaps only):
+${JSON.stringify({
+  detectedLayout: draft.detectedLayout,
+  sections: draft.sections.map((s) => ({
+    title: s.title,
+    kind: s.kind,
+    rows: s.rows.map((r) => ({
+      segment: r.segment,
+      days: r.days,
+      timeRange: r.timeRange,
+      rates: r.rates,
+    })),
+  })),
+})}
+
+Return a complete draft with gaps filled from the document.`,
+            },
+            ...followUpMedia,
+          ]
+        );
+        draft = refineRateCardAiDraft(
+          mergeRateCardAiDrafts(draft, repairObject)
+        );
+        repaired = true;
+        completeness = scoreDraftCompleteness(draft);
+      } catch (repairErr) {
+        const mapped = mapAiProviderError(repairErr);
+        if (mapped.status === 402 || mapped.status === 429 || mapped.status === 401) {
+          throw Object.assign(new Error(mapped.error), {
+            status: mapped.status,
+          });
+        }
+        console.warn(
+          "ai-import repair pass failed:",
+          repairErr?.message || repairErr
+        );
+      }
+    }
+
     // Recovery if still empty
     if (!draft.sections.length) {
       try {
         const recovery = await generateDraftObject(
           model,
           `You are a Ghana TV rate-card reader (Adom/UTV/Joy style).
-Extract ALL visible prices. TVC uses rates.sec15–sec60 with Premium/M1–M4.
+Extract ALL visible prices. TVC uses rates.sec15–sec60 with Premium/M1–M4 (Mon–Fri and Sat–Sun when shown).
 Flat products use rates.rate. Never return empty sections if numbers are visible.`,
           content
         );
         draft = refineRateCardAiDraft(recovery);
+        completeness = scoreDraftCompleteness(draft);
       } catch (recoveryErr) {
         const mapped = mapAiProviderError(recoveryErr);
-        if (mapped.status === 402 || mapped.status === 429) {
+        if (mapped.status === 402 || mapped.status === 429 || mapped.status === 401) {
           throw Object.assign(new Error(mapped.error), {
             status: mapped.status,
           });
@@ -523,6 +553,11 @@ Flat products use rates.rate. Never return empty sections if numbers are visible
       summary,
       model: modelId,
       enriched,
+      repaired,
+      completeness: {
+        score: summary.completenessScore,
+        gaps: summary.completenessGaps,
+      },
     });
   } catch (error) {
     console.error("ai-import extract:", error);
